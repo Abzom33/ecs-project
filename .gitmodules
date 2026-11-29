@@ -1,0 +1,3 @@
+[submodule "ecs-uptime-kuma/ecs-uptime-kuma/app"]
+	path = ecs-uptime-kuma/ecs-uptime-kuma/app
+	url = https://github.com/louislam/uptime-kuma.git
