@@ -7,9 +7,7 @@ const { UP, PENDING } = require("../../../src/util");
 describe(
     "Postgres Single Node",
     {
-        skip:
-            (!!process.env.CI && (process.platform !== "linux" || process.arch !== "x64")) ||
-            process.env.SKIP_TESTCONTAINER,
+        skip: !!process.env.CI && (process.platform !== "linux" || process.arch !== "x64"),
     },
     () => {
         test("check() sets status to UP when Postgres server is reachable", async () => {

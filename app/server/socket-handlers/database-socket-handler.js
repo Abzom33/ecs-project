@@ -1,4 +1,4 @@
-const { checkLogin } = require("../util");
+const { checkLogin } = require("../util-server");
 const Database = require("../database");
 
 /**

@@ -1,4 +1,4 @@
-const { checkLogin } = require("../util");
+const { checkLogin } = require("../util-server");
 const { log } = require("../../src/util");
 const { R } = require("redbean-node");
 const apicache = require("../utils/response-cache");
@@ -48,6 +48,10 @@ module.exports.maintenanceSocketHandler = (socket) => {
             checkLogin(socket);
 
             let bean = server.getMaintenance(maintenance.id);
+
+            if (bean.user_id !== socket.userID) {
+                throw new Error("Permission denied.");
+            }
 
             await Maintenance.jsonToBean(bean, maintenance);
             await R.store(bean);
@@ -139,7 +143,7 @@ module.exports.maintenanceSocketHandler = (socket) => {
 
             log.debug("maintenance", `Get Maintenance: ${maintenanceID} User ID: ${socket.userID}`);
 
-            let bean = await R.findOne("maintenance", " id = ? ", [maintenanceID]);
+            let bean = await R.findOne("maintenance", " id = ? AND user_id = ? ", [maintenanceID, socket.userID]);
 
             callback({
                 ok: true,
@@ -228,7 +232,7 @@ module.exports.maintenanceSocketHandler = (socket) => {
                 delete server.maintenanceList[maintenanceID];
             }
 
-            await R.exec("DELETE FROM maintenance WHERE id = ? ", [maintenanceID]);
+            await R.exec("DELETE FROM maintenance WHERE id = ? AND user_id = ? ", [maintenanceID, socket.userID]);
 
             apicache.clear();
 

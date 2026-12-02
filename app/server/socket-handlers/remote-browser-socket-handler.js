@@ -1,5 +1,5 @@
 const { sendRemoteBrowserList } = require("../client");
-const { checkLogin } = require("../util");
+const { checkLogin } = require("../util-server");
 const { RemoteBrowser } = require("../remote-browser");
 
 const { log } = require("../../src/util");
@@ -36,7 +36,7 @@ module.exports.remoteBrowserSocketHandler = (socket) => {
         try {
             checkLogin(socket);
 
-            await RemoteBrowser.delete(dockerHostID);
+            await RemoteBrowser.delete(dockerHostID, socket.userID);
             await sendRemoteBrowserList(socket);
 
             callback({

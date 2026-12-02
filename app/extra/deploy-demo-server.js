@@ -1,12 +1,8 @@
-const { loadEnvFile } = require("node:process");
+require("dotenv").config();
 const { NodeSSH } = require("node-ssh");
 const readline = require("readline");
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const prompt = (query) => new Promise((resolve) => rl.question(query, resolve));
-
-try {
-    loadEnvFile();
-} catch (_) {}
 
 (async () => {
     try {

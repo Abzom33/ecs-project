@@ -1,6 +1,6 @@
 const { sync: rimrafSync } = require("rimraf");
 const Database = require("../server/database");
-const { Settings } = require("../server/settings");
+
 class TestDB {
     dataDir;
 
@@ -20,15 +20,7 @@ class TestDB {
 
     async destroy() {
         await Database.close();
-        Settings.stopCacheCleaner();
-        if (this.dataDir) {
-            try {
-                rimrafSync(this.dataDir);
-            } catch (e) {
-                console.error("Windows may hold file lock?");
-                console.error(e);
-            }
-        }
+        this.dataDir && rimrafSync(this.dataDir);
     }
 }
 

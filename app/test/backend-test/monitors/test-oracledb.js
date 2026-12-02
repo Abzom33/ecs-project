@@ -52,9 +52,7 @@ async function createAndStartOracleContainer() {
 describe(
     "Oracle Database Monitor",
     {
-        skip:
-            (!!process.env.CI && (process.platform !== "linux" || process.arch !== "x64")) ||
-            process.env.SKIP_TESTCONTAINER,
+        skip: !!process.env.CI && (process.platform !== "linux" || process.arch !== "x64"),
     },
     () => {
         /** @type {import("@testcontainers/oraclefree").StartedOracleDbContainer | undefined} */

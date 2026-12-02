@@ -9,7 +9,7 @@ const {
     encodeBase64,
     getDaysRemaining,
     checkCertExpiryNotifications,
-} = require("../util");
+} = require("../util-server");
 const { R } = require("redbean-node");
 
 /**

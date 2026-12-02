@@ -1,5 +1,5 @@
 const { getMonitorRelativeURL } = require("../../src/util");
-const { setting } = require("../util");
+const { setting } = require("../util-server");
 const { UP } = require("../../src/util");
 
 const NotificationProvider = require("./notification-provider");

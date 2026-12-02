@@ -1,6 +1,6 @@
 const NotificationProvider = require("./notification-provider");
 const webpush = require("web-push");
-const { setting } = require("../util");
+const { setting } = require("../util-server");
 
 class Webpush extends NotificationProvider {
     name = "Webpush";

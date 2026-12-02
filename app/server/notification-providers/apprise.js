@@ -1,5 +1,5 @@
 const NotificationProvider = require("./notification-provider");
-const { execFileAsync } = require("../util");
+const childProcessAsync = require("promisify-child-process");
 
 class Apprise extends NotificationProvider {
     name = "apprise";
@@ -16,20 +16,21 @@ class Apprise extends NotificationProvider {
             args.push(notification.title);
         }
         args.push("--", notification.appriseURL);
-        const s = await execFileAsync("apprise", args, {
+        const s = await childProcessAsync.spawn("apprise", args, {
             encoding: "utf8",
-            maxBuffer: 1024 * 1024,
         });
 
-        // A successful run (exit code 0) may legitimately print nothing to
-        // stdout, so empty output must not be treated as a failure (#5547).
-        const output = s.stdout ? s.stdout.toString() : "";
+        const output = s.stdout ? s.stdout.toString() : "ERROR: maybe apprise not found";
 
-        if (output.includes("ERROR")) {
+        if (output) {
+            if (!output.includes("ERROR")) {
+                return okMsg;
+            }
+
             throw new Error(output);
+        } else {
+            return "No output from apprise";
         }
-
-        return okMsg;
     }
 }
 

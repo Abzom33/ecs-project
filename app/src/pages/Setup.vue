@@ -1,5 +1,5 @@
 <template>
-    <div v-if="ready" class="form-container">
+    <div class="form-container" data-cy="setup-form">
         <div class="form">
             <form @submit.prevent="submit">
                 <div>
@@ -73,13 +73,9 @@
 </template>
 
 <script>
-import { checkFetch } from "../util";
-import { authClient, baseURL, login } from "../auth-client";
-
 export default {
     data() {
         return {
-            ready: false,
             processing: false,
             username: "",
             password: "",
@@ -87,29 +83,21 @@ export default {
         };
     },
     watch: {},
-    async mounted() {
+    mounted() {
+        // TODO: Check if it is a database setup
+
         this.$root.getSocket().emit("needSetup", (needSetup) => {
-            console.log(needSetup);
             if (!needSetup) {
                 this.$router.push("/");
-            } else {
-                this.ready = true;
             }
         });
-
-        // Check if /setup-database-info is available, if so, redirect to it
-        const res = await fetch(baseURL + "/setup-database-info");
-        const data = await res.json();
-        if (res.ok && data.needSetup) {
-            this.$router.push("/setup-database");
-        }
     },
     methods: {
         /**
          * Submit form data for processing
          * @returns {void}
          */
-        async submit() {
+        submit() {
             this.processing = true;
 
             if (this.password !== this.repeatPassword) {
@@ -118,34 +106,19 @@ export default {
                 return;
             }
 
-            try {
-                const response = await fetch(baseURL + "/api/setup", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        username: this.username,
-                        password: this.password,
-                    }),
-                });
-
-                await checkFetch(response);
-
-                // Login
-                await login(this.username, this.password);
-
-                // Redirect to home page
-                this.$router.push("/");
-            } catch (error) {
-                this.$root.toastRes({
-                    ok: false,
-                    msg: error.message,
-                    msgi18n: false,
-                });
-            } finally {
+            this.$root.getSocket().emit("setup", this.username, this.password, (res) => {
                 this.processing = false;
-            }
+                this.$root.toastRes(res);
+
+                if (res.ok) {
+                    this.processing = true;
+
+                    this.$root.login(this.username, this.password, "", () => {
+                        this.processing = false;
+                        this.$router.push("/");
+                    });
+                }
+            });
         },
     },
 };

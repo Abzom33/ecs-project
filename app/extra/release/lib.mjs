@@ -1,12 +1,8 @@
-import { loadEnvFile } from "node:process";
+import "dotenv/config";
 import * as childProcess from "child_process";
 import semver from "semver";
 import fs from "fs";
-import * as tar from "tar";
-
-try {
-    loadEnvFile();
-} catch (_) {}
+import tar from "tar";
 
 // Support both the legacy RELEASE_DRY_RUN=1 format and DRY_RUN=true used by GitHub Actions workflows
 export const dryRun = process.env.RELEASE_DRY_RUN === "1" || process.env.DRY_RUN === "true";
@@ -125,7 +121,7 @@ export function buildImage(
     target,
     buildArgs = "",
     dockerfile = "docker/dockerfile",
-    platform = "linux/amd64,linux/arm64"
+    platform = "linux/amd64,linux/arm64,linux/arm/v7"
 ) {
     let args = ["buildx", "build", "-f", dockerfile, "--platform", platform];
 
@@ -146,55 +142,10 @@ export function buildImage(
     args = [...args, ".", "--push"];
 
     if (!dryRun) {
-        const result = childProcess.spawnSync("docker", args, { stdio: "inherit" });
-
-        // A failed push to any tag/registry must fail the release, not pass silently
-        if (result.status !== 0) {
-            console.error(`Image build/push failed (exit ${result.status}): ${tags.join(", ")}`);
-            process.exit(1);
-        }
+        childProcess.spawnSync("docker", args, { stdio: "inherit" });
     } else {
         console.log(`[DRY RUN] docker ${args.join(" ")}`);
     }
-}
-
-/**
- * Fail when a pushed tag is missing from ghcr.io (it can be skipped without failing buildx)
- * @param {string[]} repoNames Image repositories, e.g. ghcr.io/louislam/uptime-kuma
- * @param {string[]} tags Tags that must be pullable from ghcr.io
- * @returns {Promise<void>}
- */
-export async function verifyGhcrTags(repoNames, tags) {
-    const ghcrRepo = repoNames.find((name) => name.startsWith("ghcr.io/"));
-    if (!ghcrRepo) {
-        return;
-    }
-
-    const repoPath = ghcrRepo.replace(/^ghcr\.io\//, "");
-    const tokenResponse = await fetch(`https://ghcr.io/token?scope=repository:${repoPath}:pull&service=ghcr.io`);
-    const { token } = await tokenResponse.json();
-
-    const missing = [];
-    for (const tag of tags) {
-        const response = await fetch(`https://ghcr.io/v2/${repoPath}/manifests/${tag}`, {
-            method: "HEAD",
-            headers: {
-                Authorization: `Bearer ${token}`,
-                Accept: "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json",
-            },
-        });
-
-        if (response.status !== 200) {
-            missing.push(`${tag} (HTTP ${response.status})`);
-        }
-    }
-
-    if (missing.length > 0) {
-        console.error(`Missing from ${ghcrRepo}: ${missing.join(", ")}`);
-        process.exit(1);
-    }
-
-    console.log(`Verified ${tags.length} tags on ${ghcrRepo}`);
 }
 
 /**
@@ -432,42 +383,54 @@ export async function uploadReleaseAssets(version, files) {
  * @param {string[]} repoNames Docker repository names
  * @param {string} version Version tag
  * @param {boolean} isBeta Beta tags instead of final ones
- * @returns {string[]} Every tag that was pushed
+ * @returns {void}
  */
 export function buildAllImages(repoNames, version, isBeta) {
-    const majorVersion = semver.parse(version).major;
-    const slimBase = `BASE_IMAGE=louislam/uptime-kuma:base${majorVersion}-slim`;
+    if (isBeta) {
+        // Build slim image (rootless)
+        buildImage(
+            repoNames,
+            ["beta-slim-rootless", ver(version, "slim-rootless")],
+            "rootless",
+            "BASE_IMAGE=louislam/uptime-kuma:base2-slim"
+        );
 
-    const images = isBeta
-        ? [
-              { tags: ["beta-slim-rootless", ver(version, "slim-rootless")], target: "rootless", buildArgs: slimBase },
-              { tags: ["beta-rootless", ver(version, "rootless")], target: "rootless" },
-              { tags: ["beta-slim", ver(version, "slim")], target: "release", buildArgs: slimBase },
-              { tags: ["beta", version], target: "release" },
-          ]
-        : [
-              {
-                  tags: ["next-slim-rootless", `${majorVersion}-slim-rootless`, ver(version, "slim-rootless")],
-                  target: "rootless",
-                  buildArgs: slimBase,
-              },
-              {
-                  tags: ["next-rootless", `${majorVersion}-rootless`, ver(version, "rootless")],
-                  target: "rootless",
-              },
-              {
-                  tags: ["next-slim", `${majorVersion}-slim`, ver(version, "slim")],
-                  target: "release",
-                  buildArgs: slimBase,
-              },
-              { tags: ["next", `${majorVersion}`, version], target: "release" },
-          ];
+        // Build full image (rootless)
+        buildImage(repoNames, ["beta-rootless", ver(version, "rootless")], "rootless");
 
-    for (const image of images) {
-        buildImage(repoNames, image.tags, image.target, image.buildArgs ?? "");
+        // Build slim image
+        buildImage(
+            repoNames,
+            ["beta-slim", ver(version, "slim")],
+            "release",
+            "BASE_IMAGE=louislam/uptime-kuma:base2-slim"
+        );
+
+        // Build full image
+        buildImage(repoNames, ["beta", version], "release");
+    } else {
+        // Build slim image (rootless)
+        buildImage(
+            repoNames,
+            ["next-slim-rootless", "2-slim-rootless", ver(version, "slim-rootless")],
+            "rootless",
+            "BASE_IMAGE=louislam/uptime-kuma:base2-slim"
+        );
+
+        // Build full image (rootless)
+        buildImage(repoNames, ["next-rootless", "2-rootless", ver(version, "rootless")], "rootless");
+
+        // Build slim image
+        buildImage(
+            repoNames,
+            ["next-slim", "2-slim", ver(version, "slim")],
+            "release",
+            "BASE_IMAGE=louislam/uptime-kuma:base2-slim"
+        );
+
+        // Build full image
+        buildImage(repoNames, ["next", "2", version], "release");
     }
-
-    return images.flatMap((image) => image.tags);
 }
 
 /**
@@ -489,7 +452,6 @@ export function pressAnyKey() {
 
 /**
  * Append version identifier
- * e.g. 2.5.12 + slim -> 2.5.12-slim, 3.0.0-beta.1 + slim -> 3.0.0-beta.1-slim
  * @param {string} version Version
  * @param {string} identifier Identifier
  * @returns {string} Version with identifier
@@ -497,12 +459,12 @@ export function pressAnyKey() {
 export function ver(version, identifier) {
     const obj = semver.parse(version);
 
-    if (!obj) {
-        throw new Error(`Invalid version: ${version}`);
+    if (obj.prerelease.length === 0) {
+        obj.prerelease = [identifier];
+    } else {
+        obj.prerelease[0] = [obj.prerelease[0], identifier].join("-");
     }
-
-    // Keep the whole prerelease intact, so a suffix never lands inside it (3.0.0-beta-slim.1)
-    return `${obj.format()}-${identifier}`;
+    return obj.format();
 }
 
 /**

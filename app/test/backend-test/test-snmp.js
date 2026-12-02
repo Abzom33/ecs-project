@@ -9,9 +9,7 @@ describe("SNMPMonitorType", () => {
     test(
         "check() sets heartbeat to UP when SNMP agent responds",
         {
-            skip:
-                (!!process.env.CI && (process.platform !== "linux" || process.arch !== "x64")) ||
-                process.env.SKIP_TESTCONTAINER,
+            skip: !!process.env.CI && (process.platform !== "linux" || process.arch !== "x64"),
         },
         async () => {
             const container = await new GenericContainer("polinux/snmpd").withExposedPorts("161/udp").start();
@@ -54,9 +52,7 @@ describe("SNMPMonitorType", () => {
     test(
         "check() throws when SNMP agent does not respond",
         {
-            skip:
-                (!!process.env.CI && (process.platform !== "linux" || process.arch !== "x64")) ||
-                process.env.SKIP_TESTCONTAINER,
+            skip: !!process.env.CI && (process.platform !== "linux" || process.arch !== "x64"),
         },
         async () => {
             const monitor = {
@@ -83,12 +79,12 @@ describe("SNMPMonitorType", () => {
 
         let createV3Called = false;
         let createSessionCalled = false;
-        let receivedOptions = null;
+        let receivedUser = null;
 
         // Stub createV3Session
-        snmp.createV3Session = function (_host, _username, options) {
+        snmp.createV3Session = function (_host, user, _options) {
             createV3Called = true;
-            receivedOptions = options;
+            receivedUser = user;
 
             return {
                 on: () => {},
@@ -123,7 +119,10 @@ describe("SNMPMonitorType", () => {
         // Assertions
         assert.strictEqual(createV3Called, true);
         assert.strictEqual(createSessionCalled, false);
-        assert.strictEqual(receivedOptions.securityLevel, snmp.SecurityLevel.noAuthNoPriv);
+        assert.deepStrictEqual(receivedUser, {
+            name: "testuser",
+            level: snmp.SecurityLevel.noAuthNoPriv,
+        });
 
         // Restore originals
         snmp.createV3Session = originalCreateV3Session;

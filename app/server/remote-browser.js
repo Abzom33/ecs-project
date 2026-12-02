@@ -4,10 +4,11 @@ class RemoteBrowser {
     /**
      * Gets remote browser from ID
      * @param {number} remoteBrowserID ID of the remote browser
+     * @param {number} userID ID of the user who created the remote browser
      * @returns {Promise<Bean>} Remote Browser
      */
-    static async get(remoteBrowserID) {
-        let bean = await R.findOne("remote_browser", " id = ? ", [remoteBrowserID]);
+    static async get(remoteBrowserID, userID) {
+        let bean = await R.findOne("remote_browser", " id = ? AND user_id = ? ", [remoteBrowserID, userID]);
 
         if (!bean) {
             throw new Error("Remote browser not found");
@@ -27,7 +28,7 @@ class RemoteBrowser {
         let bean;
 
         if (remoteBrowserID) {
-            bean = await R.findOne("remote_browser", " id = ? ", [remoteBrowserID]);
+            bean = await R.findOne("remote_browser", " id = ? AND user_id = ? ", [remoteBrowserID, userID]);
 
             if (!bean) {
                 throw new Error("Remote browser not found");
@@ -48,10 +49,11 @@ class RemoteBrowser {
     /**
      * Delete a Remote Browser
      * @param {number} remoteBrowserID ID of the Remote Browser to delete
+     * @param {number} userID ID of the user who created the Remote Browser
      * @returns {Promise<void>}
      */
-    static async delete(remoteBrowserID) {
-        let bean = await R.findOne("remote_browser", " id = ? ", [remoteBrowserID]);
+    static async delete(remoteBrowserID, userID) {
+        let bean = await R.findOne("remote_browser", " id = ? AND user_id = ? ", [remoteBrowserID, userID]);
 
         if (!bean) {
             throw new Error("Remote Browser not found");

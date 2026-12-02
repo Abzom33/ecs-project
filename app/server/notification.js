@@ -26,11 +26,9 @@ const Gorush = require("./notification-providers/gorush");
 const Gotify = require("./notification-providers/gotify");
 const GrafanaOncall = require("./notification-providers/grafana-oncall");
 const HomeAssistant = require("./notification-providers/home-assistant");
-const Indigo = require("./notification-providers/indigo");
 const HeiiOnCall = require("./notification-providers/heii-oncall");
 const Keep = require("./notification-providers/keep");
 const Kook = require("./notification-providers/kook");
-const Kwtsms = require("./notification-providers/kwtsms");
 const Line = require("./notification-providers/line");
 const LunaSea = require("./notification-providers/lunasea");
 const Matrix = require("./notification-providers/matrix");
@@ -44,7 +42,6 @@ const OneChat = require("./notification-providers/onechat");
 const OneBot = require("./notification-providers/onebot");
 const Ooredoo = require("./notification-providers/ooredoo");
 const Opsgenie = require("./notification-providers/opsgenie");
-const OpsiMate = require("./notification-providers/opsimate");
 const JiraServiceManagement = require("./notification-providers/jira-service-management");
 const PagerDuty = require("./notification-providers/pagerduty");
 const Pumble = require("./notification-providers/pumble");
@@ -69,7 +66,6 @@ const SMSPartner = require("./notification-providers/smspartner");
 const SMSEagle = require("./notification-providers/smseagle");
 const SMSGateway = require("./notification-providers/sms-gateway");
 const SMTP = require("./notification-providers/smtp");
-const MicrosoftGraph = require("./notification-providers/microsoft-graph");
 const Squadcast = require("./notification-providers/squadcast");
 const Stackfield = require("./notification-providers/stackfield");
 const Teams = require("./notification-providers/teams");
@@ -78,7 +74,6 @@ const Telegram = require("./notification-providers/telegram");
 const Teltonika = require("./notification-providers/teltonika");
 const Telnyx = require("./notification-providers/telnyx");
 const Threema = require("./notification-providers/threema");
-const Trigv = require("./notification-providers/trigv");
 const Twilio = require("./notification-providers/twilio");
 const Splunk = require("./notification-providers/splunk");
 const Webhook = require("./notification-providers/webhook");
@@ -106,7 +101,7 @@ const AmootSMS = require("./notification-providers/amootsms");
 const SMSPlanet = require("./notification-providers/sms-planet");
 const SpugPush = require("./notification-providers/spugpush");
 const SMSIR = require("./notification-providers/smsir");
-const { commandExists } = require("./util");
+const { commandExists } = require("./util-server");
 const Whatsapp360messenger = require("./notification-providers/360messenger");
 const Webpush = require("./notification-providers/Webpush");
 const HaloPSA = require("./notification-providers/HaloPSA");
@@ -155,11 +150,9 @@ class Notification {
             new Gotify(),
             new GrafanaOncall(),
             new HomeAssistant(),
-            new Indigo(),
             new HeiiOnCall(),
             new Keep(),
             new Kook(),
-            new Kwtsms(),
             new Line(),
             new LunaSea(),
             new Matrix(),
@@ -174,7 +167,6 @@ class Notification {
             new Onesender(),
             new Ooredoo(),
             new Opsgenie(),
-            new OpsiMate(),
             new JiraServiceManagement(),
             new PagerDuty(),
             new FlashDuty(),
@@ -201,7 +193,6 @@ class Notification {
             new SMSEagle(),
             new SMSGateway(),
             new SMTP(),
-            new MicrosoftGraph(),
             new Squadcast(),
             new Stackfield(),
             new Teams(),
@@ -210,7 +201,6 @@ class Notification {
             new Teltonika(),
             new Telnyx(),
             new Threema(),
-            new Trigv(),
             new Twilio(),
             new Splunk(),
             new Webhook(),
@@ -284,7 +274,7 @@ class Notification {
         let bean;
 
         if (notificationID) {
-            bean = await R.findOne("notification", " id = ? ", [notificationID]);
+            bean = await R.findOne("notification", " id = ? AND user_id = ? ", [notificationID, userID]);
 
             if (!bean) {
                 throw new Error("notification not found");
@@ -304,7 +294,7 @@ class Notification {
         await R.store(bean);
 
         if (applyExisting) {
-            await applyNotificationEveryMonitor(bean.id);
+            await applyNotificationEveryMonitor(bean.id, userID);
         }
 
         return bean;
@@ -313,10 +303,11 @@ class Notification {
     /**
      * Delete a notification
      * @param {number} notificationID ID of notification to delete
+     * @param {number} userID ID of user who created notification
      * @returns {Promise<void>}
      */
-    static async delete(notificationID) {
-        let bean = await R.findOne("notification", " id = ? ", [notificationID]);
+    static async delete(notificationID, userID) {
+        let bean = await R.findOne("notification", " id = ? AND user_id = ? ", [notificationID, userID]);
 
         if (!bean) {
             throw new Error("notification not found");
@@ -337,10 +328,11 @@ class Notification {
 /**
  * Apply the notification to every monitor
  * @param {number} notificationID ID of notification to apply
+ * @param {number} userID ID of user who created notification
  * @returns {Promise<void>}
  */
-async function applyNotificationEveryMonitor(notificationID) {
-    let monitors = await R.getAll("SELECT id FROM monitor");
+async function applyNotificationEveryMonitor(notificationID, userID) {
+    let monitors = await R.getAll("SELECT id FROM monitor WHERE user_id = ?", [userID]);
 
     for (let i = 0; i < monitors.length; i++) {
         let checkNotification = await R.findOne("monitor_notification", " monitor_id = ? AND notification_id = ? ", [

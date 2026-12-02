@@ -3,39 +3,23 @@
  * node "server/server.js"
  * DO NOT require("./server") in other modules, it likely creates circular dependency!
  */
-import {
-    initDayjs,
-    getSettings,
-    setSettings,
-    setting,
-    checkLogin,
-    allowDevAllOrigin,
-    printServerUrls,
-    allowDevOrigin,
-} from "./util";
-import { getRandomInt, isDevEnv, log, sleep } from "../src/util";
-import { auth, createHeaders, doubleCheckPassword, getDisableAuthSession, getSessionFromHeaders } from "./better-auth";
-import { createBetterAuthRouter, needSetup } from "./routers/better-auth-router";
-import { readApiKey } from "./auth";
-import { initAdminFromEnv } from "./initial-admin";
-import { betterAuthSocketHandler } from "./socket-handlers/better-auth-socket-handler";
-import { loadEnvFile } from "node:process";
-
 console.log("Welcome to Uptime Kuma");
 
-initDayjs();
+// As the log function need to use dayjs, it should be very top
+const dayjs = require("dayjs");
+dayjs.extend(require("dayjs/plugin/utc"));
+dayjs.extend(require("./modules/dayjs/plugin/timezone"));
+dayjs.extend(require("dayjs/plugin/customParseFormat"));
 
 // Load environment variables from `.env`
-try {
-    loadEnvFile();
-} catch (_) {}
+require("dotenv").config();
 
 // Check Node.js Version
 const nodeVersion = process.versions.node;
 
 // Get the required Node.js version from package.json
 const requiredNodeVersions = require("../package.json").engines.node;
-const bannedNodeVersions = "< 24";
+const bannedNodeVersions = " < 18 || 20.0.* || 20.1.* || 20.2.* || 20.3.* ";
 console.log(`Your Node.js version: ${nodeVersion}`);
 
 const semver = require("semver");
@@ -62,6 +46,7 @@ if (!semver.satisfies(nodeVersion, requiredNodeVersions)) {
 }
 
 const args = require("args-parser")(process.argv);
+const { sleep, log, getRandomInt, genSecret, isDev } = require("../src/util");
 const config = require("./config");
 
 process.title = "uptime-kuma";
@@ -84,7 +69,7 @@ if (process.env.UPTIME_KUMA_WS_ORIGIN_CHECK === "bypass") {
     log.warn("server", "WebSocket Origin Check: " + process.env.UPTIME_KUMA_WS_ORIGIN_CHECK);
 }
 
-if (isDevEnv() || process.env.UPTIME_KUMA_DEBUG_INSPECTOR === "1") {
+if (isDev || process.env.UPTIME_KUMA_DEBUG_INSPECTOR === "1") {
     const inspector = require("inspector");
     let inspectorHost = "127.0.0.1";
 
@@ -112,8 +97,18 @@ const express = require("express");
 const expressStaticGzip = require("express-static-gzip");
 log.debug("server", "Importing redbean-node");
 const { R } = require("redbean-node");
+log.debug("server", "Importing jsonwebtoken");
+const jwt = require("jsonwebtoken");
 log.debug("server", "Importing http-graceful-shutdown");
 const gracefulShutdown = require("http-graceful-shutdown");
+log.debug("server", "Importing prometheus-api-metrics");
+const prometheusAPIMetrics = require("prometheus-api-metrics");
+const { passwordStrength } = require("check-password-strength");
+const TranslatableError = require("./translatable-error");
+
+log.debug("server", "Importing 2FA Modules");
+const notp = require("notp");
+const base32 = require("thirty-two");
 
 const { UptimeKumaServer } = require("./uptime-kuma-server");
 const server = UptimeKumaServer.getInstance();
@@ -122,8 +117,21 @@ const app = server.app;
 
 log.debug("server", "Importing Monitor");
 const Monitor = require("./model/monitor");
+const User = require("./model/user");
 
 log.debug("server", "Importing Settings");
+const {
+    getSettings,
+    setSettings,
+    setting,
+    initJWTSecret,
+    checkLogin,
+    doubleCheckPassword,
+    shake256,
+    SHAKE256_LENGTH,
+    allowDevAllOrigin,
+    printServerUrls,
+} = require("./util-server");
 
 log.debug("server", "Importing Notification");
 const { Notification } = require("./notification");
@@ -136,18 +144,14 @@ const Database = require("./database");
 
 log.debug("server", "Importing Background Jobs");
 const { initBackgroundJobs, stopBackgroundJobs } = require("./jobs");
-const { DeferredListsSender } = require("./login-lists");
-const { startStatsRefresh } = require("./stats-refresh");
+const { loginRateLimiter, twoFaRateLimiter } = require("./rate-limiter");
+
 const { apiAuth } = require("./auth");
-const {
-    Prometheus,
-    startPrometheusMetrics,
-    getPrometheusAPIMiddleware,
-    stopPrometheusMetrics,
-} = require("./prometheus");
+const { login } = require("./auth");
+const passwordHash = require("./password-hash");
+
+const { Prometheus } = require("./prometheus");
 const { UptimeCalculator } = require("./uptime-calculator");
-const { MonitorStats } = require("./monitor-stats");
-const { socketRoom } = require("./heartbeat-emit");
 
 const hostname = config.hostname;
 
@@ -161,6 +165,12 @@ const disableFrameSameOrigin =
     !!process.env.UPTIME_KUMA_DISABLE_FRAME_SAMEORIGIN || args["disable-frame-sameorigin"] || false;
 const cloudflaredToken = args["cloudflared-token"] || process.env.UPTIME_KUMA_CLOUDFLARED_TOKEN || undefined;
 
+// 2FA / notp verification defaults
+const twoFAVerifyOptions = {
+    window: 1,
+    time: 30,
+};
+
 /**
  * Run unit test after the server is ready
  * @type {boolean}
@@ -171,17 +181,17 @@ const testMode = !!args["test"] || false;
 const {
     sendNotificationList,
     sendHeartbeatList,
-    sendHeartbeatLists,
-    getHeartbeatHistory,
     sendInfo,
     sendProxyList,
     sendDockerHostList,
+    sendAPIKeyList,
     sendRemoteBrowserList,
     sendMonitorTypeList,
 } = require("./client");
 const { statusPageSocketHandler } = require("./socket-handlers/status-page-socket-handler");
 const { databaseSocketHandler } = require("./socket-handlers/database-socket-handler");
 const { remoteBrowserSocketHandler } = require("./socket-handlers/remote-browser-socket-handler");
+const TwoFA = require("./2fa");
 const StatusPage = require("./model/status_page");
 const {
     cloudflaredSocketHandler,
@@ -211,6 +221,12 @@ app.use(function (req, res, next) {
     next();
 });
 
+/**
+ * Show Setup Page
+ * @type {boolean}
+ */
+let needSetup = false;
+
 (async () => {
     // Create a data directory
     Database.initDataDir(args);
@@ -227,17 +243,6 @@ app.use(function (req, res, next) {
         await initDatabase(testMode);
     } catch (e) {
         log.error("server", "Failed to prepare your database: " + e.message);
-        process.exit(1);
-    }
-
-    // Init Better Auth
-    auth();
-
-    // Create the initial admin user from env, only when the database has no user yet
-    try {
-        await initAdminFromEnv();
-    } catch (e) {
-        log.error("auth", "Failed to create the initial admin user: " + e.message);
         process.exit(1);
     }
 
@@ -288,12 +293,7 @@ app.use(function (req, res, next) {
         });
     });
 
-    if (isDevEnv()) {
-        app.options("/*", async (request, response) => {
-            allowDevOrigin(request, response);
-            response.end();
-        });
-
+    if (isDev) {
         app.use(express.urlencoded({ extended: true }));
         app.post("/test-webhook", async (request, response) => {
             log.debug("test", request.headers);
@@ -306,11 +306,36 @@ app.use(function (req, res, next) {
             log.debug("test", request.body);
             response.send("OK");
         });
-    }
 
-    if (process.env.E2E_TEST === "1") {
-        const { e2eRouter } = await import("../test/e2e/e2e-router");
-        app.use(e2eRouter);
+        const fs = require("fs");
+
+        app.get("/_e2e/take-sqlite-snapshot", async (request, response) => {
+            await Database.close();
+            try {
+                fs.cpSync(Database.sqlitePath, `${Database.sqlitePath}.e2e-snapshot`);
+            } catch (err) {
+                throw new Error("Unable to copy SQLite DB.");
+            }
+            await Database.connect();
+
+            response.send("Snapshot taken.");
+        });
+
+        app.get("/_e2e/restore-sqlite-snapshot", async (request, response) => {
+            if (!fs.existsSync(`${Database.sqlitePath}.e2e-snapshot`)) {
+                throw new Error("Snapshot doesn't exist.");
+            }
+
+            await Database.close();
+            try {
+                fs.cpSync(`${Database.sqlitePath}.e2e-snapshot`, Database.sqlitePath);
+            } catch (err) {
+                throw new Error("Unable to copy snapshot file.");
+            }
+            await Database.connect();
+
+            response.send("Snapshot restored.");
+        });
     }
 
     // Robots.txt
@@ -325,23 +350,9 @@ app.use(function (req, res, next) {
 
     // Basic Auth Router here
 
-    // Prometheus API  /metrics  (Basic Auth, only when enabled in the settings)
-    app.get(
-        "/metrics",
-        async (req, res, next) => {
-            try {
-                if ((await setting("prometheusApiEnabled")) !== true) {
-                    res.sendStatus(404);
-                    return;
-                }
-                next();
-            } catch (e) {
-                next(e);
-            }
-        },
-        apiAuth,
-        (req, res, next) => getPrometheusAPIMiddleware()(req, res, next)
-    );
+    // Prometheus API metrics  /metrics
+    // With Basic Auth using the first user's username/password
+    app.get("/metrics", apiAuth, prometheusAPIMetrics());
 
     app.use(
         "/",
@@ -361,17 +372,9 @@ app.use(function (req, res, next) {
     const apiRouter = require("./routers/api-router");
     app.use(apiRouter);
 
-    // MCP Router, a TypeScript module, so `require` hands back its namespace
-    const mcpRouter = require("./routers/mcp-router").default;
-    app.use(mcpRouter);
-
     // Status Page Router
     const statusPageRouter = require("./routers/status-page-router");
     app.use(statusPageRouter);
-
-    // better auth API Router
-    const betterAuthRouter = await createBetterAuthRouter();
-    app.use(betterAuthRouter);
 
     // Universal Route Handler, must be at the end of all express routes.
     app.get("*", async (_request, response) => {
@@ -386,33 +389,351 @@ app.use(function (req, res, next) {
     io.on("connection", async (socket) => {
         await sendInfo(socket, true);
 
-        if (await needSetup()) {
+        if (needSetup) {
             log.info("server", "Redirect to setup page");
             socket.emit("setup");
         }
 
-        let session;
+        // ***************************
+        // Public Socket API
+        // ***************************
 
-        if (!(await Settings.get("disableAuth"))) {
-            let apiKey;
+        socket.on("loginByToken", async (token, callback) => {
+            const clientIP = await server.getClientIP(socket);
 
-            // API keys only work as a socket login when the API & MCP is enabled
-            if (await Settings.get("apiEnabled")) {
-                apiKey = readApiKey(socket.request.headers.authorization);
+            log.info("auth", `Login by token. IP=${clientIP}`);
+
+            try {
+                let decoded = jwt.verify(token, server.jwtSecret);
+
+                log.info("auth", "Username from JWT: " + decoded.username);
+
+                let user = await R.findOne("user", " username = ? AND active = 1 ", [decoded.username]);
+
+                if (user) {
+                    // Check if the password changed
+                    if (decoded.h !== shake256(user.password, SHAKE256_LENGTH)) {
+                        throw new Error("The token is invalid due to password change or old token");
+                    }
+
+                    log.debug("auth", "afterLogin");
+                    await afterLogin(socket, user);
+                    log.debug("auth", "afterLogin ok");
+
+                    log.info("auth", `Successfully logged in user ${decoded.username}. IP=${clientIP}`);
+
+                    callback({
+                        ok: true,
+                    });
+                } else {
+                    log.info("auth", `Inactive or deleted user ${decoded.username}. IP=${clientIP}`);
+
+                    callback({
+                        ok: false,
+                        msg: "authUserInactiveOrDeleted",
+                        msgi18n: true,
+                    });
+                }
+            } catch (error) {
+                log.error("auth", `Invalid token. IP=${clientIP}`);
+                if (error.message) {
+                    log.error("auth", error.message, `IP=${clientIP}`);
+                }
+                callback({
+                    ok: false,
+                    msg: "authInvalidToken",
+                    msgi18n: true,
+                });
+            }
+        });
+
+        socket.on("login", async (data, callback) => {
+            const clientIP = await server.getClientIP(socket);
+
+            log.info("auth", `Login by username + password. IP=${clientIP}`);
+
+            // Checking
+            if (typeof callback !== "function") {
+                return;
             }
 
-            session = await getSessionFromHeaders(socket.request.headers.cookie, apiKey);
-        } else {
-            session = await getDisableAuthSession();
-        }
+            if (!data) {
+                return;
+            }
 
-        if (session) {
-            socket.userID = session.user.id;
-            socket.session = session;
-            socket.headers = createHeaders(socket.request.headers.cookie);
-            socket.emit("session", session.user.username);
-            log.debug("auth", `Session active:`, session.session.ipAddress, session.user.username);
-        }
+            // Login Rate Limit
+            if (!(await loginRateLimiter.pass(callback))) {
+                log.info("auth", `Too many failed requests for user ${data.username}. IP=${clientIP}`);
+                return;
+            }
+
+            let user = await login(data.username, data.password);
+
+            if (user) {
+                if (user.twofa_status === 0) {
+                    await afterLogin(socket, user);
+
+                    log.info("auth", `Successfully logged in user ${data.username}. IP=${clientIP}`);
+
+                    callback({
+                        ok: true,
+                        token: User.createJWT(user, server.jwtSecret),
+                    });
+                }
+
+                if (user.twofa_status === 1 && !data.token) {
+                    log.info("auth", `2FA token required for user ${data.username}. IP=${clientIP}`);
+
+                    callback({
+                        tokenRequired: true,
+                    });
+                }
+
+                if (data.token) {
+                    let verify = notp.totp.verify(data.token, user.twofa_secret, twoFAVerifyOptions);
+
+                    if (user.twofa_last_token !== data.token && verify) {
+                        await afterLogin(socket, user);
+
+                        await R.exec("UPDATE `user` SET twofa_last_token = ? WHERE id = ? ", [
+                            data.token,
+                            socket.userID,
+                        ]);
+
+                        log.info("auth", `Successfully logged in user ${data.username}. IP=${clientIP}`);
+
+                        callback({
+                            ok: true,
+                            token: User.createJWT(user, server.jwtSecret),
+                        });
+                    } else {
+                        log.warn("auth", `Invalid token provided for user ${data.username}. IP=${clientIP}`);
+
+                        callback({
+                            ok: false,
+                            msg: "authInvalidToken",
+                            msgi18n: true,
+                        });
+                    }
+                }
+            } else {
+                log.warn("auth", `Incorrect username or password for user ${data.username}. IP=${clientIP}`);
+
+                callback({
+                    ok: false,
+                    msg: "authIncorrectCreds",
+                    msgi18n: true,
+                });
+            }
+        });
+
+        socket.on("logout", async (callback) => {
+            // Rate Limit
+            if (!(await loginRateLimiter.pass(callback))) {
+                return;
+            }
+
+            socket.leave(socket.userID);
+            socket.userID = null;
+
+            if (typeof callback === "function") {
+                callback();
+            }
+        });
+
+        socket.on("prepare2FA", async (currentPassword, callback) => {
+            try {
+                if (!(await twoFaRateLimiter.pass(callback))) {
+                    return;
+                }
+
+                checkLogin(socket);
+                await doubleCheckPassword(socket, currentPassword);
+
+                let user = await R.findOne("user", " id = ? AND active = 1 ", [socket.userID]);
+
+                if (user.twofa_status === 0) {
+                    let newSecret = genSecret();
+                    let encodedSecret = base32.encode(newSecret);
+
+                    // Google authenticator doesn't like equal signs
+                    // The fix is found at https://github.com/guyht/notp
+                    // Related issue: https://github.com/louislam/uptime-kuma/issues/486
+                    encodedSecret = encodedSecret.toString().replace(/=/g, "");
+
+                    let uri = `otpauth://totp/Uptime%20Kuma:${user.username}?secret=${encodedSecret}`;
+
+                    await R.exec("UPDATE `user` SET twofa_secret = ? WHERE id = ? ", [newSecret, socket.userID]);
+
+                    callback({
+                        ok: true,
+                        uri: uri,
+                    });
+                } else {
+                    callback({
+                        ok: false,
+                        msg: "2faAlreadyEnabled",
+                        msgi18n: true,
+                    });
+                }
+            } catch (error) {
+                callback({
+                    ok: false,
+                    msg: error.message,
+                });
+            }
+        });
+
+        socket.on("save2FA", async (currentPassword, callback) => {
+            const clientIP = await server.getClientIP(socket);
+
+            try {
+                if (!(await twoFaRateLimiter.pass(callback))) {
+                    return;
+                }
+
+                checkLogin(socket);
+                await doubleCheckPassword(socket, currentPassword);
+
+                await R.exec("UPDATE `user` SET twofa_status = 1 WHERE id = ? ", [socket.userID]);
+
+                log.info("auth", `Saved 2FA token. IP=${clientIP}`);
+
+                callback({
+                    ok: true,
+                    msg: "2faEnabled",
+                    msgi18n: true,
+                });
+            } catch (error) {
+                log.error("auth", `Error changing 2FA token. IP=${clientIP}`);
+
+                callback({
+                    ok: false,
+                    msg: error.message,
+                });
+            }
+        });
+
+        socket.on("disable2FA", async (currentPassword, callback) => {
+            const clientIP = await server.getClientIP(socket);
+
+            try {
+                if (!(await twoFaRateLimiter.pass(callback))) {
+                    return;
+                }
+
+                checkLogin(socket);
+                await doubleCheckPassword(socket, currentPassword);
+                await TwoFA.disable2FA(socket.userID);
+
+                log.info("auth", `Disabled 2FA token. IP=${clientIP}`);
+
+                callback({
+                    ok: true,
+                    msg: "2faDisabled",
+                    msgi18n: true,
+                });
+            } catch (error) {
+                log.error("auth", `Error disabling 2FA token. IP=${clientIP}`);
+
+                callback({
+                    ok: false,
+                    msg: error.message,
+                });
+            }
+        });
+
+        socket.on("verifyToken", async (token, currentPassword, callback) => {
+            try {
+                checkLogin(socket);
+                await doubleCheckPassword(socket, currentPassword);
+
+                let user = await R.findOne("user", " id = ? AND active = 1 ", [socket.userID]);
+
+                let verify = notp.totp.verify(token, user.twofa_secret, twoFAVerifyOptions);
+
+                if (user.twofa_last_token !== token && verify) {
+                    callback({
+                        ok: true,
+                        valid: true,
+                    });
+                } else {
+                    callback({
+                        ok: false,
+                        msg: "authInvalidToken",
+                        msgi18n: true,
+                        valid: false,
+                    });
+                }
+            } catch (error) {
+                callback({
+                    ok: false,
+                    msg: error.message,
+                });
+            }
+        });
+
+        socket.on("twoFAStatus", async (callback) => {
+            try {
+                checkLogin(socket);
+
+                let user = await R.findOne("user", " id = ? AND active = 1 ", [socket.userID]);
+
+                if (user.twofa_status === 1) {
+                    callback({
+                        ok: true,
+                        status: true,
+                    });
+                } else {
+                    callback({
+                        ok: true,
+                        status: false,
+                    });
+                }
+            } catch (error) {
+                callback({
+                    ok: false,
+                    msg: error.message,
+                });
+            }
+        });
+
+        socket.on("needSetup", async (callback) => {
+            callback(needSetup);
+        });
+
+        socket.on("setup", async (username, password, callback) => {
+            try {
+                if (passwordStrength(password).value === "Too weak") {
+                    throw new TranslatableError("passwordTooWeak");
+                }
+
+                if ((await R.knex("user").count("id as count").first()).count !== 0) {
+                    throw new Error(
+                        "Uptime Kuma has been initialized. If you want to run setup again, please delete the database."
+                    );
+                }
+
+                let user = R.dispense("user");
+                user.username = username;
+                user.password = await passwordHash.generate(password);
+                await R.store(user);
+
+                needSetup = false;
+
+                callback({
+                    ok: true,
+                    msg: "successAdded",
+                    msgi18n: true,
+                });
+            } catch (e) {
+                callback({
+                    ok: false,
+                    msg: e.message,
+                    msgi18n: !!e.msgi18n,
+                });
+            }
+        });
 
         // ***************************
         // Auth Only API
@@ -441,10 +762,6 @@ app.use(function (req, res, next) {
 
                 monitor.rabbitmqNodes = JSON.stringify(monitor.rabbitmqNodes);
 
-                // Config is never imported as a whole, only its known keys are copied
-                const clientConfig = monitor.config;
-                delete monitor.config;
-
                 /*
                  * List of frontend-only properties that should not be saved to the database.
                  * Should clean up before saving to the database.
@@ -461,7 +778,6 @@ app.use(function (req, res, next) {
                 }
 
                 bean.import(monitor);
-                bean.applyClientConfig(clientConfig);
                 // Map camelCase frontend property to snake_case database column
                 if (monitor.retryOnlyOnStatusCodeFailure !== undefined) {
                     bean.retry_only_on_status_code_failure = monitor.retryOnlyOnStatusCodeFailure;
@@ -471,11 +787,6 @@ app.use(function (req, res, next) {
                 bean.validate();
 
                 await R.store(bean);
-                try {
-                    await MonitorStats.initialize(bean.id);
-                } catch (e) {
-                    log.warn("monitor", `Failed to initialize stats for new monitor ${bean.id}: ${e.message}`);
-                }
 
                 await updateMonitorNotification(bean.id, notificationIDList);
 
@@ -510,6 +821,10 @@ app.use(function (req, res, next) {
                 checkLogin(socket);
 
                 let bean = await R.findOne("monitor", " id = ? ", [monitor.id]);
+
+                if (bean.user_id !== socket.userID) {
+                    throw new Error("Permission denied.");
+                }
 
                 // Check if Parent is Descendant (would cause endless loop)
                 if (monitor.parent !== null) {
@@ -627,6 +942,7 @@ app.use(function (req, res, next) {
                 bean.smtpSecurity = monitor.smtpSecurity;
                 bean.snmpVersion = monitor.snmpVersion;
                 bean.snmpOid = monitor.snmpOid;
+                bean.snmp_v3_username = monitor.snmpV3Username;
                 bean.jsonPathOperator = monitor.jsonPathOperator;
                 bean.retry_only_on_status_code_failure = Boolean(monitor.retryOnlyOnStatusCodeFailure);
                 bean.timeout = monitor.timeout;
@@ -635,10 +951,7 @@ app.use(function (req, res, next) {
                 bean.rabbitmqPassword = monitor.rabbitmqPassword;
                 bean.conditions = JSON.stringify(monitor.conditions);
                 bean.manual_status = monitor.manual_status;
-
-                // Known config keys only, so a payload never replaces the whole config
-                bean.applyClientConfig(monitor.config);
-
+                bean.system_service_name = monitor.system_service_name;
                 bean.sshUsername = monitor.sshUsername;
                 bean.sshPassword = monitor.sshPassword;
                 bean.sftpPath = monitor.sftpPath;
@@ -707,7 +1020,7 @@ app.use(function (req, res, next) {
 
                 log.info("monitor", `Get Monitor: ${monitorID} User ID: ${socket.userID}`);
 
-                let monitor = await R.findOne("monitor", " id = ? ", [monitorID]);
+                let monitor = await R.findOne("monitor", " id = ? AND user_id = ? ", [monitorID, socket.userID]);
                 const monitorData = [{ id: monitor.id, active: monitor.active }];
                 const preloadData = await Monitor.preparePreloadData(monitorData);
                 callback({
@@ -739,24 +1052,6 @@ app.use(function (req, res, next) {
                     msg: e.message,
                     msgi18n: !!e.msgi18n,
                     meta: e.meta ?? {},
-                });
-            }
-        });
-
-        socket.on("getHeartbeatHistory", async (monitorID, callback) => {
-            try {
-                checkLogin(socket);
-                const data = await getHeartbeatHistory(monitorID);
-                log.debug("monitor", `History request #${monitorID} rows=${data.length}`);
-                callback({
-                    ok: true,
-                    data,
-                });
-            } catch (e) {
-                log.warn("monitor", `History request #${monitorID} failed: ${e.message}`);
-                callback({
-                    ok: false,
-                    msg: e.message,
                 });
             }
         });
@@ -848,7 +1143,7 @@ app.use(function (req, res, next) {
                 const startTime = Date.now();
 
                 // Check if this is a group monitor
-                const monitor = await R.findOne("monitor", " id = ? ", [monitorID]);
+                const monitor = await R.findOne("monitor", " id = ? AND user_id = ? ", [monitorID, socket.userID]);
 
                 // Log with context about deletion type
                 if (monitor && monitor.type === "group") {
@@ -869,7 +1164,7 @@ app.use(function (req, res, next) {
                         // Delete all child monitors recursively
                         if (children && children.length > 0) {
                             for (const child of children) {
-                                await Monitor.deleteMonitorRecursively(child.id);
+                                await Monitor.deleteMonitorRecursively(child.id, socket.userID);
                                 await server.sendDeleteMonitorFromList(socket, child.id);
                             }
                         }
@@ -887,7 +1182,7 @@ app.use(function (req, res, next) {
                 }
 
                 // Delete the monitor itself
-                await Monitor.deleteMonitor(monitorID);
+                await Monitor.deleteMonitor(monitorID, socket.userID);
 
                 // Fix #2880
                 apicache.clear();
@@ -1154,6 +1449,38 @@ app.use(function (req, res, next) {
             }
         });
 
+        socket.on("changePassword", async (password, callback) => {
+            try {
+                checkLogin(socket);
+
+                if (!password.newPassword) {
+                    throw new Error("Invalid new password");
+                }
+
+                if (passwordStrength(password.newPassword).value === "Too weak") {
+                    throw new TranslatableError("passwordTooWeak");
+                }
+
+                let user = await doubleCheckPassword(socket, password.currentPassword);
+                await user.resetPassword(password.newPassword);
+
+                server.disconnectAllSocketClients(user.id, socket.id);
+
+                callback({
+                    ok: true,
+                    token: User.createJWT(user, server.jwtSecret),
+                    msg: "successAuthChangePassword",
+                    msgi18n: true,
+                });
+            } catch (e) {
+                callback({
+                    ok: false,
+                    msg: e.message,
+                    msgi18n: !!e.msgi18n,
+                });
+            }
+        });
+
         socket.on("getSettings", async (callback) => {
             try {
                 checkLogin(socket);
@@ -1186,7 +1513,7 @@ app.use(function (req, res, next) {
                 // Enabled Auth + Want to Enable Auth => No Check
                 const currentDisabledAuth = await setting("disableAuth");
                 if (!currentDisabledAuth && data.disableAuth) {
-                    await doubleCheckPassword(socket.request.headers.cookie, currentPassword);
+                    await doubleCheckPassword(socket, currentPassword);
                 }
 
                 // Log out all clients if enabling auth
@@ -1197,19 +1524,9 @@ app.use(function (req, res, next) {
 
                 const previousChromeExecutable = await Settings.get("chromeExecutable");
                 const previousNSCDStatus = await Settings.get("nscd");
-                const previousPrometheusApiEnabled = await Settings.get("prometheusApiEnabled");
 
                 await setSettings("general", data);
                 server.entryPage = data.entryPage;
-
-                // Start or stop the Prometheus sampling when the API is toggled
-                if (previousPrometheusApiEnabled !== data.prometheusApiEnabled) {
-                    if (data.prometheusApiEnabled) {
-                        startPrometheusMetrics();
-                    } else {
-                        stopPrometheusMetrics();
-                    }
-                }
 
                 // Also need to apply timezone globally
                 if (data.serverTimezone) {
@@ -1273,7 +1590,7 @@ app.use(function (req, res, next) {
             try {
                 checkLogin(socket);
 
-                await Notification.delete(notificationID);
+                await Notification.delete(notificationID, socket.userID);
                 await sendNotificationList(socket);
 
                 callback({
@@ -1418,8 +1735,6 @@ app.use(function (req, res, next) {
             }
         });
 
-        betterAuthSocketHandler(socket);
-
         // Status Page Socket Handler for admin only
         statusPageSocketHandler(socket);
         cloudflaredSocketHandler(socket);
@@ -1438,8 +1753,11 @@ app.use(function (req, res, next) {
         // Better do anything after added all socket handlers here
         // ***************************
 
-        if (session) {
-            await afterLogin(socket, session.user);
+        log.debug("auth", "check auto login");
+        if (await setting("disableAuth")) {
+            log.info("auth", "Disabled Auth: auto login to admin");
+            await afterLogin(socket, await R.findOne("user"));
+            socket.emit("autoLogin");
         } else {
             socket.emit("loginRequired");
             log.debug("auth", "need auth");
@@ -1460,17 +1778,6 @@ app.use(function (req, res, next) {
         printServerUrls("server", port, hostname, config.isSSL);
 
         await startMonitors();
-
-        // Warm the dashboard/prometheus stats cache once, then refresh it periodically.
-        // Without this, every beat would load years of stat rows per monitor.
-        const statMonitorIDs = Object.keys(server.monitorList);
-        if (statMonitorIDs.length > 0) {
-            startStatsRefresh({
-                monitorIDs: statMonitorIDs,
-                refresh: (ids) => MonitorStats.refresh(ids),
-                onError: (e) => log.error("monitor", "Failed to refresh monitor stats: " + e.message),
-            });
-        }
 
         // Put this here. Start background jobs after the db and server is ready to prevent clear up during db migration.
         await initBackgroundJobs();
@@ -1503,6 +1810,21 @@ async function updateMonitorNotification(monitorID, notificationIDList) {
 }
 
 /**
+ * Check if a given user owns a specific monitor
+ * @param {number} userID ID of user to check
+ * @param {number} monitorID ID of monitor to check
+ * @returns {Promise<void>}
+ * @throws {Error} The specified user does not own the monitor
+ */
+async function checkOwner(userID, monitorID) {
+    let row = await R.getRow("SELECT id FROM monitor WHERE id = ? AND user_id = ? ", [monitorID, userID]);
+
+    if (!row) {
+        throw new Error("You do not own this monitor.");
+    }
+}
+
+/**
  * Function called after user login
  * This function is used to send the heartbeat list of a monitor.
  * @param {Socket} socket Socket.io instance
@@ -1512,53 +1834,28 @@ async function updateMonitorNotification(monitorID, notificationIDList) {
 async function afterLogin(socket, user) {
     socket.userID = user.id;
     socket.join(user.id);
-    socket.join(socketRoom);
 
-    let tPerf = Date.now();
     let monitorList = await server.sendMonitorList(socket);
-    log.debug("perf", `[login] sendMonitorList ${Date.now() - tPerf}ms`);
-    tPerf = Date.now();
     await Promise.allSettled([
         sendInfo(socket),
         server.sendMaintenanceList(socket),
         sendNotificationList(socket),
         sendProxyList(socket),
         sendDockerHostList(socket),
+        sendAPIKeyList(socket),
         sendRemoteBrowserList(socket),
         sendMonitorTypeList(socket),
     ]);
 
     await StatusPage.sendStatusPageList(io, socket);
-    log.debug("perf", `[login] misc lists ${Date.now() - tPerf}ms`);
-    tPerf = Date.now();
 
-    const monitorIDs = Object.keys(monitorList);
+    const monitorPromises = [];
+    for (let monitorID in monitorList) {
+        monitorPromises.push(sendHeartbeatList(socket, monitorID));
+        monitorPromises.push(Monitor.sendStats(io, monitorID, user.id));
+    }
 
-    // The heartbeat and stats lists are another ~1.2 MB with thousands of monitors.
-    // Send them only after the client has painted the monitor list, so the dashboard
-    // becomes usable immediately instead of waiting for all three payloads.
-    const sendDeferredLists = async () => {
-        let t = Date.now();
-        // One event with every monitor's recent heartbeats, instead of one query + event per monitor
-        await sendHeartbeatLists(socket, monitorIDs);
-        log.debug("perf", `[login] heartbeatLists ${Date.now() - t}ms`);
-        t = Date.now();
-        // Serve the dashboard numbers from the cache. On a cold cache join the in-flight
-        // aggregate scan instead of showing empty numbers; this runs after first paint.
-        let stats = MonitorStats.getCached(monitorIDs);
-        if (Object.keys(stats).length < monitorIDs.length) {
-            stats = await MonitorStats.refresh(monitorIDs);
-        }
-        io.to(socket.userID).emit("stats", stats);
-        MonitorStats.maybeRefresh(io, monitorIDs);
-        log.debug("perf", `[login] stats ${Date.now() - t}ms`);
-    };
-    const deferredLists = new DeferredListsSender({
-        send: sendDeferredLists,
-        onError: (e) => log.error("monitor", "Failed to send dashboard lists: " + e.message),
-    });
-    socket.once("dashboardRendered", deferredLists.onRendered);
-    socket.once("disconnect", () => deferredLists.dispose());
+    await Promise.all(monitorPromises);
 
     // Set server timezone from client browser if not set
     // It should be run once only
@@ -1581,6 +1878,24 @@ async function initDatabase(testMode = false) {
 
     // Patch the database
     await Database.patch(port, hostname);
+
+    let jwtSecretBean = await R.findOne("setting", " `key` = ? ", ["jwtSecret"]);
+
+    if (!jwtSecretBean) {
+        log.info("server", "JWT secret is not found, generate one.");
+        jwtSecretBean = await initJWTSecret();
+        log.info("server", "Stored JWT secret into database");
+    } else {
+        log.debug("server", "Load JWT secret from database.");
+    }
+
+    // If there is no record in user table, it is a new Uptime Kuma instance, need to setup
+    if ((await R.knex("user").count("id as count").first()).count === 0) {
+        log.info("server", "No user, need setup");
+        needSetup = true;
+    }
+
+    server.jwtSecret = jwtSecretBean.value;
 }
 
 /**
@@ -1590,9 +1905,11 @@ async function initDatabase(testMode = false) {
  * @returns {Promise<void>}
  */
 async function startMonitor(userID, monitorID) {
+    await checkOwner(userID, monitorID);
+
     log.info("manage", `Resume Monitor: ${monitorID} User ID: ${userID}`);
 
-    await R.exec("UPDATE monitor SET active = 1 WHERE id = ? ", [monitorID]);
+    await R.exec("UPDATE monitor SET active = 1 WHERE id = ? AND user_id = ? ", [monitorID, userID]);
 
     let monitor = await R.findOne("monitor", " id = ? ", [monitorID]);
 
@@ -1621,9 +1938,11 @@ async function restartMonitor(userID, monitorID) {
  * @returns {Promise<void>}
  */
 async function pauseMonitor(userID, monitorID) {
+    await checkOwner(userID, monitorID);
+
     log.info("manage", `Pause Monitor: ${monitorID} User ID: ${userID}`);
 
-    await R.exec("UPDATE monitor SET active = 0 WHERE id = ? ", [monitorID]);
+    await R.exec("UPDATE monitor SET active = 0 WHERE id = ? AND user_id = ? ", [monitorID, userID]);
 
     if (monitorID in server.monitorList) {
         await server.monitorList[monitorID].stop();

@@ -267,7 +267,6 @@ export default {
                 pushover: "Pushover",
                 pushy: "Pushy",
                 signalgrid: "Signalgrid",
-                trigv: "Trigv",
                 Webpush: "Webpush",
             };
 
@@ -292,7 +291,6 @@ export default {
             // Email - Email services
             let email = {
                 Brevo: "Brevo",
-                MicrosoftGraph: this.$t("Microsoft Graph Email"),
                 Resend: "Resend",
                 SendGrid: "SendGrid",
                 smtp: this.$t("smtp"),
@@ -309,7 +307,6 @@ export default {
                 HeiiOnCall: "Heii On-Call",
                 Keep: "Keep",
                 Opsgenie: "Opsgenie",
-                OpsiMate: "OpsiMate",
                 JiraServiceManagement: this.$t("Jira Service Management"),
                 PagerDuty: "PagerDuty",
                 PagerTree: "PagerTree",
@@ -321,7 +318,6 @@ export default {
             // Home Automation - Smart home and IoT platforms
             let homeAutomation = {
                 HomeAssistant: "Home Assistant",
-                Indigo: "Indigo",
             };
 
             // Other Integrations
@@ -338,7 +334,6 @@ export default {
                 Feishu: "Feishu (飞书)",
                 FlashDuty: "FlashDuty (快猫星云)",
                 FreeMobile: "FreeMobile (mobile.free.fr)",
-                kwtsms: "kwtSMS (Kuwait)",
                 Ooredoo: "Ooredoo (Maldives)",
                 PushDeer: "PushDeer",
                 promosms: "PromoSMS",

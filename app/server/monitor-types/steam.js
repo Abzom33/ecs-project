@@ -6,8 +6,7 @@ const {
     PING_PER_REQUEST_TIMEOUT_DEFAULT,
 } = require("../../src/util");
 const { Settings } = require("../settings");
-const { checkStatusCode } = require("../util");
-const { ping } = require("./ping");
+const { ping, checkStatusCode } = require("../util-server");
 const axios = require("axios");
 const crypto = require("crypto");
 const dns = require("node:dns/promises");
