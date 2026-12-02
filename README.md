@@ -48,6 +48,7 @@ WORKDIR /app
 COPY /app/package*.json ./
 RUN  npm ci --legacy-peer-deps
 COPY /app .
+RUN npm run build
 EXPOSE 3001
 CMD [ "node", "server/server.js" ]
 
@@ -60,6 +61,11 @@ docker build -t <name_of_image> .
 docker run -d -p 3001:3001  
 
 ```
+
+
+#### App 
+
+![alt text](image.png)
 
 ##### Improvements 
 
