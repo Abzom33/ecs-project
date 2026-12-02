@@ -65,7 +65,7 @@ docker run -d -p 3001:3001
 
 #### App 
 
-![alt text](image.png)
+
 
 ##### Improvements 
 
