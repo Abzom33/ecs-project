@@ -24,3 +24,42 @@ above.
 5. Set up Iac with Terraform
 6. CI/CD Automation
 7. HTTPS & DNS 
+
+
+
+1. Application Setup 
+
+```
+cd app
+npm run setup
+
+node server/server.js
+
+```
+
+
+2. Containerisation
+
+This is the Dockerfile :
+
+```
+FROM node:22
+WORKDIR /app
+COPY /app/package*.json ./
+RUN  npm ci --legacy-peer-deps
+COPY /app .
+EXPOSE 3001
+CMD [ "node", "server/server.js" ]
+
+```
+
+then run these commands to build image & run container
+
+```
+docker build -t <name_of_image> .
+docker run -d -p 3001:3001  
+
+```
+
+##### Improvements 
+
