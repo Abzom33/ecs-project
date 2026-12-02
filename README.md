@@ -65,7 +65,8 @@ docker run -d -p 3001:3001
 
 #### App 
 
-![alt text](image.png)
+<img width="1590" height="849" alt="image" src="https://github.com/user-attachments/assets/a180235d-7de9-45b5-91b2-28b87b87d2ee" />
+
 
 ##### Improvements 
 
