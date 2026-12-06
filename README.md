@@ -27,7 +27,7 @@ above.
 
 
 
-1. Application Setup 
+#### 1.  Application Setup 
 
 ```
 cd app
@@ -38,7 +38,7 @@ node server/server.js
 ```
 
 
-2. Containerisation
+#### 2. Containerisation
 
 This is the Dockerfile :
 
@@ -70,6 +70,28 @@ docker run -d -p 3001:3001  <name_of_image>
 #### App 
 <img width="1590" height="849" alt="image" src="https://github.com/user-attachments/assets/19c4b854-d46d-446a-bb4f-b9214a1f0bc5" />
 
+
+
+
+
+#### 3. Pushing image to ECR
+
+Steps:
+
+1. Create ECR Repository
+2. Follow the push commands :
+
+```
+
+aws ecr get-login-password --region {Input region} | docker login --username AWS --password-stdin XXXXX.dkr.ecr.region.amazonaws.com
+
+docker build -t <tag> .
+
+docker tag image:tag XXXXX.dkr.ecr.region.amazonaws.com/image:tag
+
+docker push XXXXX.dkr.ecr.region.amazonaws.com/image:tag
+
+```
 
 
 ##### Improvements 
