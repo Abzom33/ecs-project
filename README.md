@@ -45,16 +45,20 @@ This is the Dockerfile :
 ```
 FROM node:22
 WORKDIR /app
-COPY /app/package*.json ./
+COPY  --chown=node:node  /app/package*.json ./  ---> changes the ownership to node from root.
 RUN  npm ci --legacy-peer-deps
 COPY /app .
+RUN mkdir /app/data && chown node:node /app/data
 RUN npm run build
 EXPOSE 3001
+USER node  ---> Running the container as non root user node.
 CMD [ "node", "server/server.js" ]
 
 ```
+- This Dockerfile now run as non-root user . This adds an extra layer of security, as it reduces the blast radius for compromised container.
 
-then run these commands to build image & run container
+
+Then run these commands to build image & run container
 
 ```
 docker build -t <name_of_image> .
