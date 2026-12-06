@@ -62,7 +62,7 @@ Then run these commands to build image & run container
 
 ```
 docker build -t <name_of_image> .
-docker run -d -p 3001:3001  
+docker run -d -p 3001:3001  <name_of_image>
 
 ```
 
