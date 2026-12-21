@@ -98,8 +98,70 @@ docker push XXXXX.dkr.ecr.region.amazonaws.com/image:tag
 #### 3 Terraform 
 
 
+#### What is Terraform ?
+
+Terrraform is IaC (Infrastructure as Code) tool that is used to automate the deploymnent of resources in the Cloud . It uses API calls
+to achieve this.
+
+
+#### Why Use Terraform  ?
+
+Terraform is a widely recongnised tool that is the industry standard in DevOps . Terraform is very good at keeping track changes, making it easier to understnad my
+existing infrastructure.
+
+
+### How did I use Terraform to deploy my resources 
+
+```
+terraform init - Intialize the environment
+terraform validate - checks whether the terraform code is correct
+terraform fmt - format the code
+terraform plan - Compares desired vs current state 
+terraform apply - Applies the changes
+
+```
+
+
+##### Infra 
+
+
+````
+
+ecs-project/
+├── app/
+├── infra/
+│   ├── .terraform/
+│   ├── bootstrap/
+│   ├── modules/
+│   │   ├── acm/
+│   │   │   ├── outputs.tf
+│   │   │   ├── route53.tf
+│   │   │   └── variables.tf
+│   │   ├── alb/
+│   │   │   ├── alb.tf
+│   │   │   ├── outputs.tf
+│   │   │   └── variables.tf
+│   │   ├── ecr/
+│   │   │   ├── ecr.tf
+│   │   │   ├── outputs.tf
+│   │   │   └── variables.tf
+│   │   ├── ecs/
+│   │   │   ├── ecs.tf
+│   │   │   └── variables.tf
+│   │   └── vpc/
+│   │       ├── outputs.tf
+│   │       ├── variables.tf
+│   │       └── vpc.tf
+│   ├── .terraform.lock.hcl
+│   ├── main.tf
+│   ├── outputs.tf
+│   ├── provider.tf
+│   ├── terraform.tfvars
+│   └── variables.tf
 
 
 
-##### Improvements 
+`````
 
+
+- I used `modules` to modularise my terraform code , to make it easier to replicate and to understand .  I call all modules from my main `main.tf` from root module.
