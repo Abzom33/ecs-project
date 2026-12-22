@@ -178,3 +178,12 @@ I used a separate bootstrap configuration to create the S3 bucket that stores my
 
 I split my Terraform code into modules, following best practice. This reduces redundant code, keeps each part of the infrastructure separate, and makes the project easier to maintain and replicate.
 
+- `modules.vpc` = VPC Module
+- `modules.acm` = Route53 + ACM Module
+- `modules.ecr` = ECR module
+- `modules.ecs` = ECS Module
+- `modules.alb` = ALB Modules
+
+
+
+
