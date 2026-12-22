@@ -164,4 +164,17 @@ ecs-project/
 `````
 
 
-- I used `modules` to modularise my terraform code , to make it easier to replicate and to understand .  I call all modules from my main `main.tf` from root module.
+###  Remote State Bootstrap
+
+I used a separate bootstrap configuration to create the S3 bucket that stores my Terraform state, with versioning and state locking enabled. This solves the "chicken and egg" problem: Terraform needs a backend to store its state, but that backend has to exist before Terraform can use it. Keeping it separate also makes the setup easier to understand and replicate.
+
+- **Versioning** keeps previous copies of the state file, so I can recover if it is corrupted or overwritten.
+- **State locking** stops two Terraform runs from changing the state at the same time.
+
+
+
+
+## Modules
+
+I split my Terraform code into modules, following best practice. This reduces redundant code, keeps each part of the infrastructure separate, and makes the project easier to maintain and replicate.
+
