@@ -1,0 +1,39 @@
+name : Pushing Docker Image to AWS ECR.
+
+on:
+  push:
+    branches: [main]
+
+
+permissions:
+  id-token: write   
+  contents: read 
+  
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v6
+  
+
+    - uses: aws-actions/configure-aws-credentials@v6.3.3
+      with:
+        role-to-assume: ${{secrets.OIDC_ROLE_ARN}}
+        aws-region: us-east-1
+    
+    
+    - uses: aws-actions/amazon-ecr-login@v2
+      id: ecr-login
+    - 
+     env:
+          REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          REPOSITORY: upime-ecs
+          IMAGE_TAG: ${{ github.sha }}
+     run: |
+
+          docker build -t $REGISTRY/$REPOSITORY:$IMAGE_TAG .
+          docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
+    
+
+    
