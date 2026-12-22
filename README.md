@@ -1,19 +1,18 @@
-## ECS Project - Uptime Kuma
+# ECS Project - Uptime Kuma
 
 ## Objectives
 
 The objective of the project is as follows:
 
-Build, containerise and deploy an application using Docker, Terraform, and ECS, with HTTPS and a custom domain .
+Build, containerise and deploy an application using Docker, Terraform and ECS, with HTTPS and a custom domain.
 
-I am going to be deploying an open source application called Uptime Kuma , then deploy the application using the technologies listed
-above.
+I am going to be deploying an open source application called Uptime Kuma, using the technologies listed above.
 
-## What is Uptime Kuma and why did you choose it ?
+## What is Uptime Kuma and why did I choose it?
 
- I have chosen the open source app Uptime Kuma . It is a self hosted application that tracks the status of your website.
- I have chosen this app because it contains problems like an external database. Also the idea heavily relates to roles such as SRE which do monitor applications heavily. 
-    
+I have chosen the open source app Uptime Kuma. It is a self-hosted application that tracks the status of your website.
+
+I have chosen this app because it contains problems like an external database. Also, the idea heavily relates to roles such as SRE, which do monitor applications heavily.
 
 ## Steps
 
@@ -21,112 +20,91 @@ above.
 2. Containerisation
 3. Image Registry (ECR)
 4. Set up Manually on AWS (ClickOps)
-5. Set up Iac with Terraform
+5. Set up IaC with Terraform
 6. CI/CD Automation
-7. HTTPS & DNS 
+7. HTTPS & DNS
 
+## 1. Application Setup
 
-
-#### 1.  Application Setup 
-
-```
+```bash
 cd app
 npm run setup
 
 node server/server.js
-
 ```
 
+## 2. Containerisation
 
-#### 2. Containerisation
+This is the Dockerfile:
 
-This is the Dockerfile :
-
-```
+```dockerfile
 FROM node:22
 WORKDIR /app
-COPY  --chown=node:node  /app/package*.json ./  ---> changes the ownership to node from root.
-RUN  npm ci --legacy-peer-deps
+# Changes the ownership to node from root
+COPY --chown=node:node /app/package*.json ./
+RUN npm ci --legacy-peer-deps
 COPY /app .
 RUN mkdir /app/data && chown node:node /app/data
 RUN npm run build
 EXPOSE 3001
-USER node  ---> Running the container as non root user node.
+# Running the container as non-root user node
+USER node
 CMD [ "node", "server/server.js" ]
-
 ```
-- This Dockerfile now run as non-root user . This adds an extra layer of security, as it reduces the blast radius for compromised container.
 
+This Dockerfile now runs as a non-root user. This adds an extra layer of security, as it reduces the blast radius of a compromised container.
 
-Then run these commands to build image & run container
+Then run these commands to build the image and run the container:
 
-```
+```bash
 docker build -t <name_of_image> .
-docker run -d -p 3001:3001  <name_of_image>
-
+docker run -d -p 3001:3001 <name_of_image>
 ```
 
+### App
 
-#### App 
-<img width="1590" height="849" alt="image" src="https://github.com/user-attachments/assets/19c4b854-d46d-446a-bb4f-b9214a1f0bc5" />
+<img width="1590" height="849" alt="Uptime Kuma running" src="https://github.com/user-attachments/assets/19c4b854-d46d-446a-bb4f-b9214a1f0bc5" />
 
-
-
-
-
-#### 3. Pushing image to ECR
+## 3. Pushing Image to ECR
 
 Steps:
 
-1. Create ECR Repository
-2. Follow the push commands :
+1. Create an ECR repository
+2. Follow the push commands:
 
+```bash
+aws ecr get-login-password --region <region> | docker login --username AWS --password-stdin XXXXX.dkr.ecr.<region>.amazonaws.com
+
+docker build -t <image>:<tag> .
+
+docker tag <image>:<tag> XXXXX.dkr.ecr.<region>.amazonaws.com/<image>:<tag>
+
+docker push XXXXX.dkr.ecr.<region>.amazonaws.com/<image>:<tag>
 ```
 
-aws ecr get-login-password --region {Input region} | docker login --username AWS --password-stdin XXXXX.dkr.ecr.region.amazonaws.com
+## 5. Terraform
 
-docker build -t <tag> .
+### What is Terraform?
 
-docker tag image:tag XXXXX.dkr.ecr.region.amazonaws.com/image:tag
+Terraform is an IaC (Infrastructure as Code) tool that is used to automate the deployment of resources in the cloud. It uses API calls to achieve this.
 
-docker push XXXXX.dkr.ecr.region.amazonaws.com/image:tag
+### Why use Terraform?
 
-```
+Terraform is a widely recognised tool that is the industry standard in DevOps. Terraform is very good at keeping track of changes, making it easier to understand my existing infrastructure.
 
+### How did I use Terraform to deploy my resources?
 
+| Command | What it does |
+| --- | --- |
+| `terraform init` | Initialises the environment |
+| `terraform validate` | Checks whether the Terraform code is correct |
+| `terraform fmt` | Formats the code |
+| `terraform plan` | Compares desired vs current state |
+| `terraform apply` | Applies the changes |
 
-#### 3 Terraform 
-
-
-#### What is Terraform ?
-
-Terrraform is IaC (Infrastructure as Code) tool that is used to automate the deploymnent of resources in the Cloud . It uses API calls
-to achieve this.
-
-
-#### Why Use Terraform  ?
-
-Terraform is a widely recongnised tool that is the industry standard in DevOps . Terraform is very good at keeping track changes, making it easier to understnad my
-existing infrastructure.
-
-
-### How did I use Terraform to deploy my resources 
+### Infra
 
 ```
-terraform init - Intialize the environment
-terraform validate - checks whether the terraform code is correct
-terraform fmt - format the code
-terraform plan - Compares desired vs current state 
-terraform apply - Applies the changes
-
-```
-
-
-##### Infra 
-
-
-````
-
 ecs-project/
 ├── app/
 ├── infra/
@@ -158,105 +136,81 @@ ecs-project/
 │   ├── provider.tf
 │   ├── terraform.tfvars
 │   └── variables.tf
+```
 
-
-
-`````
-
-
-###  Remote State Bootstrap
+### Remote State Bootstrap
 
 I used a separate bootstrap configuration to create the S3 bucket that stores my Terraform state, with versioning and state locking enabled. This solves the "chicken and egg" problem: Terraform needs a backend to store its state, but that backend has to exist before Terraform can use it. Keeping it separate also makes the setup easier to understand and replicate.
 
 - **Versioning** keeps previous copies of the state file, so I can recover if it is corrupted or overwritten.
 - **State locking** stops two Terraform runs from changing the state at the same time.
 
-
-
-
-## Modules
+### Modules
 
 I split my Terraform code into modules, following best practice. This reduces redundant code, keeps each part of the infrastructure separate, and makes the project easier to maintain and replicate.
 
-- `modules.vpc` = VPC Module
-- `modules.acm` = Route53 + ACM Module
-- `modules.ecr` = ECR module
-- `modules.ecs` = ECS Module
-- `modules.alb` = ALB Modules
+- `module.vpc` = VPC module
+- `module.acm` = Route53 + ACM module
+- `module.ecr` = ECR module
+- `module.ecs` = ECS module
+- `module.alb` = ALB module
 
+## 6. CI/CD
 
+This is the stage where we are going to automate the deployment of our application using GitHub Actions.
 
-### CI/CD
+### What is CI/CD?
 
-This is the stage, where we are going to automate the deployment of our application using GitHub Actions.
+<!-- TODO -->
 
+### Why use CI/CD?
 
-### What is CI/CD ?
-
-
-### Why use CI/CD ?
-
-
+<!-- TODO -->
 
 ### CI/CD Stages
 
-1. Build & Push
+#### 1. Build & Push
 
 - Build Docker image and tag with SHA
 - Push to ECR
 
-
-````
-
-name : Pushing Docker Image to AWS ECR.
+```yaml
+name: Pushing Docker Image to AWS ECR
 
 on:
   push:
     branches: [main]
 
-
 permissions:
-  id-token: write   
-  contents: read 
-  
+  id-token: write
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    - name: Checkout Code
-      uses: actions/checkout@v6
-  
+      - name: Checkout Code
+        uses: actions/checkout@v6
 
-    - uses: aws-actions/configure-aws-credentials@v6.3.3
-      with:
-        role-to-assume: ${{secrets.OIDC_ROLE_ARN}}
-        aws-region: us-east-1
-    
-    
-    - uses: aws-actions/amazon-ecr-login@v2
-      id: ecr-login
-    - 
-     env:
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ secrets.OIDC_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr-login
+
+      - env:
           REGISTRY: ${{ steps.ecr-login.outputs.registry }}
           REPOSITORY: upime-ecs
           IMAGE_TAG: ${{ github.sha }}
-     run: |
-
+        run: |
           docker build -t $REGISTRY/$REPOSITORY:$IMAGE_TAG .
           docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
-    
+```
 
-    
-````
+<img width="1599" height="722" alt="GitHub Actions build and push workflow" src="https://github.com/user-attachments/assets/a11e152f-a378-4c05-b214-33111ff1efa3" />
 
-<img width="1599" height="722" alt="image" src="https://github.com/user-attachments/assets/a11e152f-a378-4c05-b214-33111ff1efa3" />
+#### OIDC
 
-
-In order to give Githubs Actions access to my AWS Account, in order to perform actions to AWS services such as ECR , ECS.
-I used an authentication protocol known as `OIDC`(Open ID Connet). This essentially gives my Github Actions short-term crendentials to perform action on my AWS Services. It does 
-not handle , rotate any Secrets. It only performs its role that was assigned by the OIDC Provider.
-
-
-
-
-
+In order to give GitHub Actions access to my AWS account, so it can perform actions on AWS services such as ECR and ECS, I used an authentication protocol known as `OIDC` (OpenID Connect). This essentially gives my GitHub Actions short-term credentials to perform actions on my AWS services. There are no long-lived AWS keys to store or rotate. It can only do what its assigned IAM role allows.
