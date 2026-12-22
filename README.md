@@ -249,6 +249,8 @@ jobs:
     
 ````
 
+<img width="1599" height="722" alt="image" src="https://github.com/user-attachments/assets/a11e152f-a378-4c05-b214-33111ff1efa3" />
+
 
 In order to give Githubs Actions access to my AWS Account, in order to perform actions to AWS services such as ECR , ECS.
 I used an authentication protocol known as `OIDC`(Open ID Connet). This essentially gives my Github Actions short-term crendentials to perform action on my AWS Services. It does 
