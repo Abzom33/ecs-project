@@ -186,4 +186,75 @@ I split my Terraform code into modules, following best practice. This reduces re
 
 
 
+### CI/CD
+
+This is the stage, where we are going to automate the deployment of our application using GitHub Actions.
+
+
+### What is CI/CD ?
+
+
+### Why use CI/CD ?
+
+
+
+### CI/CD Stages
+
+1. Build & Push
+
+- Build Docker image and tag with SHA
+- Push to ECR
+
+
+````
+
+name : Pushing Docker Image to AWS ECR.
+
+on:
+  push:
+    branches: [main]
+
+
+permissions:
+  id-token: write   
+  contents: read 
+  
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v6
+  
+
+    - uses: aws-actions/configure-aws-credentials@v6.3.3
+      with:
+        role-to-assume: ${{secrets.OIDC_ROLE_ARN}}
+        aws-region: us-east-1
+    
+    
+    - uses: aws-actions/amazon-ecr-login@v2
+      id: ecr-login
+    - 
+     env:
+          REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          REPOSITORY: upime-ecs
+          IMAGE_TAG: ${{ github.sha }}
+     run: |
+
+          docker build -t $REGISTRY/$REPOSITORY:$IMAGE_TAG .
+          docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
+    
+
+    
+````
+
+
+In order to give Githubs Actions access to my AWS Account, in order to perform actions to AWS services such as ECR , ECS.
+I used an authentication protocol known as `OIDC`(Open ID Connet). This essentially gives my Github Actions short-term crendentials to perform action on my AWS Services. It does 
+not handle , rotate any Secrets. It only performs its role that was assigned by the OIDC Provider.
+
+
+
+
 
