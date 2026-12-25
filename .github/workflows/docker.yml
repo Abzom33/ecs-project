@@ -27,7 +27,7 @@ jobs:
       id: ecr-login
     - 
      env:
-          REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          REGISTRY: ${{ steps.ecr-login.outputs.registry}}
           REPOSITORY: upime-ecs
           IMAGE_TAG: ${{ github.sha }}
      run: |
