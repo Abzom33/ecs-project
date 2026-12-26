@@ -1,0 +1,49 @@
+name: This Pipeline will Init, plan, apply on push to main
+
+on:
+    push:
+        branches: [main]
+permissions:
+  id-token: write   
+  contents: read 
+
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        steps:
+        - name: Checkout Code
+          uses: actions/checkout@v6
+
+        - name: OIDC Setup
+          uses: aws-actions/configure-aws-credentials@v6.3.3
+          with:
+            role-to-assume: ${{secrets.OIDC_ROLE_ARN}}
+            aws-region: us-east-1
+
+        - name: Terraform Setup
+          uses: hashicorp/setup-terraform@v4
+
+        - name: Terraform Init
+          run: terraform init
+
+        - name: Terraform Validate
+          run: terraform validate
+
+        - name: Format Terraform Code
+          run:  terraform fmt
+          
+        - name: Terraform Plan Approval 
+          run: terraform plan -out=tfplan
+
+        - name: terraform apply
+          if: github.ref == 'refs/head/main' && github.event_name == 'push'
+          run: terraform approve -auto-approve tfplan
+
+        
+         
+          
+    
+    
+    
+        
