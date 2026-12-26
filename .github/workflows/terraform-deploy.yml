@@ -48,12 +48,15 @@ jobs:
         - name: Format Terraform Code
           run:  terraform fmt
           
-        - name: Terraform Plan Approval 
+        - name: Terraform Plan Setup
+          env:
+            TF_VAR_cidr_ipv4: ${{secrets.IPV4_CIDR}}
           run: terraform plan -out=tfplan
 
+
         - name: terraform apply
-          if: github.ref == 'refs/head/main' && github.event_name == 'push'
-          run: terraform approve -auto-approve tfplan
+          if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+          run: terraform apply -auto-approve tfplan
 
         
          
