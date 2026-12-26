@@ -16,13 +16,14 @@ permissions:
 jobs:
     build:
         runs-on: ubuntu-latest
+        defaults:
+          run:
+            working-directory: ./infra
         steps:
         - name: Checkout Code
           uses: actions/checkout@v6
         
-        - name: Specify working directory
-          working-directory: ./infra
-          run: pwd
+  
 
         - name: Show all files in current directory 
           run:  pwd && ls -al
