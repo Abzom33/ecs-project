@@ -1,6 +1,6 @@
 variable "lb_name" {
-  type = string
-
+  type    = string
+  default = "lb-uptime"
 }
 
 variable "vpc_id" {

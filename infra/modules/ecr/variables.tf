@@ -2,6 +2,6 @@
 
 
 variable "ecr-repo" {
-  type = string
-
+  type    = string
+  default = "upime-ecs"
 }

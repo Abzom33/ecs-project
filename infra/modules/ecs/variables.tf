@@ -1,18 +1,18 @@
 
 
 variable "ecs-cluster" {
-  type = string
-
+  type    = string
+  default = "uptime-cluster-ecs"
 }
 
 variable "ecs-service" {
-  type = string
-
+  type    = string
+  default = "uptime"
 }
 
 variable "ecs-task_definition" {
-  type = string
-
+  type    = string
+  default = "app"
 }
 
 variable "image" {

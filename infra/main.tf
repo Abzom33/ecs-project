@@ -19,7 +19,7 @@ module "ecs" {
   source                = "./modules/ecs"
   ecs-cluster           = var.ecs-cluster
   ecs-service           = var.ecs-service
-  image                 = var.image
+  image                 = "${module.ecr.repository_url}:${var.image_tag}"
   ecs-task_definition   = var.ecs-task_definition
   target_group_arn      = module.alb.target_group_arn
   private_subnet_ids    = module.vpc.private_subnet_ids
@@ -41,3 +41,4 @@ module "acm" {
   lb_dns_name = module.alb.lb_dns_name
   lb_zone_id  = module.alb.zone_id
 }
+
