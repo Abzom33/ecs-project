@@ -1,8 +1,13 @@
-name: This Pipeline will Init, plan, apply on push to main
+name: Terraform Pipeline
 
 on:
     push:
         branches: [main]
+
+concurrency :
+  group : ${{github.ref}}
+  cancel-in-progress: false
+
 permissions:
   id-token: write   
   contents: read 
@@ -23,6 +28,11 @@ jobs:
 
         - name: Terraform Setup
           uses: hashicorp/setup-terraform@v4
+
+        - name: Directing to infra directory
+          run: cd infra/
+        - name: Check current directory
+          run:  pwd
 
         - name: Terraform Init
           run: terraform init
