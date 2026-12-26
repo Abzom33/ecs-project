@@ -24,8 +24,8 @@ jobs:
           working-directory: ./infra
           run: pwd
 
-        - name: Show all files
-          run: ls -al
+        - name: Show all files in current directory 
+          run:  pwd && ls -al
 
         - name: OIDC Setup
           uses: aws-actions/configure-aws-credentials@v6.3.3
