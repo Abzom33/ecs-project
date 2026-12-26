@@ -30,7 +30,7 @@ jobs:
           uses: hashicorp/setup-terraform@v4
 
         - name: Directing to infra directory
-          run: cd infra/
+          run: cd /home/runner/work/ecs-project/ecs-project/infra
         - name: Check current directory
           run:  pwd
 
