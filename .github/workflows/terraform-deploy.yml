@@ -51,6 +51,12 @@ jobs:
         - name: Terraform Plan Setup
           env:
             TF_VAR_cidr_ipv4: ${{secrets.IPV4_CIDR}}
+            TF_VAR_domain_name: ${{env.TF_VAR_domain_name}}
+            TF_VAR_ECR_REPO: ${{env.TF_VAR_ECR_REPO}}
+            TF_VAR_ECS_CLUSTER: ${{env.TF_VAR_ECS_CLUSTER}}
+            TF_VAR_ECS_SERVICE: ${{env.TF_VAR_ECS_SERVICE}}
+            TF_VAR_ECS_TASK_DEFINITION: ${{env.TF_VAR_ECS_TASK_DEFINITION}}
+            TF_VAR_LB_NAME: ${{env.TF_VAR_LB_NAME}}
           run: terraform plan -out=tfplan
 
 
