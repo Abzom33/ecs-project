@@ -86,8 +86,8 @@ resource "aws_ecs_service" "uptime-kuma" {
     container_name   = var.ecs-task_definition
     container_port   = 3001
   }
-  depends_on = [aws_lb_listener.forward_ecs]
-  
+ 
+
   network_configuration {
     subnets         = var.private_subnet_ids
     security_groups = [var.ecs_security_group_id]

@@ -24,6 +24,7 @@ module "ecs" {
   target_group_arn      = module.alb.target_group_arn
   private_subnet_ids    = module.vpc.private_subnet_ids
   ecs_security_group_id = module.vpc.ecs_security_group_id
+  
 }
 
 module "alb" {
