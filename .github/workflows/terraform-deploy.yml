@@ -50,7 +50,7 @@ jobs:
           
         - name: Terraform Plan Setup
           env:
-            TF_VAR_cidr_ipv4: ${{secrets.IPV4_CIDR}}
+            cidr_ipv4: ${{secrets.cidr_ipv4}}
             
           run: terraform plan -out=tfplan
 
