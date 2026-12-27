@@ -55,4 +55,7 @@ resource "aws_route53_record" "www" {
     zone_id                = var.lb_zone_id
     evaluate_target_health = true
   }
+  lifecycle {
+    create_before_destroy = true
+  }
 }
