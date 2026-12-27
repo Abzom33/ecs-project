@@ -50,14 +50,14 @@ jobs:
           
         - name: Terraform Plan Setup
           env:
-            cidr_ipv4: ${{secrets.cidr_ipv4}}
+             TF_VAR_cidr_ipv4: ${{ secrets.CIDR_IPV4 }}
             
-          run: terraform plan -out=tfplan
+          run: terraform plan -input=false -out=tfplan
 
 
         - name: terraform apply
           if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-          run: terraform apply -auto-approve tfplan
+          run: terraform apply -input=false -auto-approve tfplan
 
         
          
