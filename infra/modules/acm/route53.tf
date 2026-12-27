@@ -43,6 +43,9 @@ resource "aws_route53_record" "validation_method" {
 resource "aws_acm_certificate_validation" "validation" {
   certificate_arn         = aws_acm_certificate.cert.arn
   validation_record_fqdns = [for record in aws_route53_record.validation_method : record.fqdn]
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "aws_route53_record" "www" {
@@ -55,7 +58,5 @@ resource "aws_route53_record" "www" {
     zone_id                = var.lb_zone_id
     evaluate_target_health = true
   }
-  lifecycle {
-    create_before_destroy = true
-  }
+
 }

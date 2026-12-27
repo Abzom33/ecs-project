@@ -79,13 +79,15 @@ resource "aws_ecs_service" "uptime-kuma" {
   launch_type     = "FARGATE"
   desired_count   = 1
   lifecycle {
-    ignore_changes = [ task_definition ]
+    ignore_changes = [task_definition]
   }
   load_balancer {
     target_group_arn = var.target_group_arn
     container_name   = var.ecs-task_definition
     container_port   = 3001
   }
+  depends_on = [aws_lb_listener.forward_ecs]
+  
   network_configuration {
     subnets         = var.private_subnet_ids
     security_groups = [var.ecs_security_group_id]
