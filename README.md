@@ -214,3 +214,85 @@ jobs:
 #### OIDC
 
 In order to give GitHub Actions access to my AWS account, so it can perform actions on AWS services such as ECR and ECS, I used an authentication protocol known as `OIDC` (OpenID Connect). This essentially gives my GitHub Actions short-term credentials to perform actions on my AWS services. There are no long-lived AWS keys to store or rotate. It can only do what its assigned IAM role allows.
+
+
+
+## 2 . Terraform Init , Plan and Apply Pipeline 
+
+
+
+````
+
+
+name: Terraform Pipeline
+
+on:
+    push:
+        branches: [main]  ----> This pipeline will automatic run when pushed to main
+
+concurrency :
+  group : ${{github.ref}}    ---> This checks the branch to pointing to this pipeline
+  cancel-in-progress: false   ---> will ensure the old pipeline runs first before the latest
+
+permissions:    ---
+  id-token: write   
+  contents: read 
+
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        defaults:
+          run:
+            working-directory: ./infra
+        steps:
+        - name: Checkout Code
+          uses: actions/checkout@v6
+        
+  
+
+        - name: Show all files in current directory 
+          run:  pwd && ls -al
+
+        - name: OIDC Setup
+          uses: aws-actions/configure-aws-credentials@v6.3.3
+          with:
+            role-to-assume: ${{secrets.OIDC_ROLE_ARN}}
+            aws-region: us-east-1
+
+        - name: Terraform Setup
+          uses: hashicorp/setup-terraform@v4
+
+       
+
+        - name: Terraform Init
+          run: terraform init
+
+        - name: Terraform Validate
+          run: terraform validate
+
+        - name: Format Terraform Code
+          run:  terraform fmt
+          
+        - name: Terraform Plan Setup
+          env:
+             TF_VAR_cidr_ipv4: ${{ secrets.CIDR_IPV4 }}
+            
+          run: terraform plan -input=false -out=tfplan  ---> This will save the terraform plan into tfplan 
+
+
+        - name: terraform apply
+          if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+          run: terraform apply -input=false -auto-approve tfplan  ---> It will apply on the saved plan `tfplan`
+
+        
+        
+
+````
+
+This `terraform-deloy.yml` pipeline will automatically run when pushed to main. Then it will use OIDC to give my Github Action permission to perform
+actions such as creating VPC , Clusters etc. Which is what will this pipeline will do. Then it will run the commands `terraform init` , `terraform plan` and 
+ `terraform apply`
+
+
+![alt text](image-1.png)
