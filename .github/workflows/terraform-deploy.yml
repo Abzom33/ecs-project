@@ -2,7 +2,7 @@ name: Terraform Pipeline
 
 on:
   workflow_run:
-    workflows: ['Pushing Docker Image to AWS ECR']
+    workflows: [Pushing Docker Image to AWS ECR.]
     branches: [main]
     types:
       - completed
