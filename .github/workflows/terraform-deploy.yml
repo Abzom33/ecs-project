@@ -1,8 +1,12 @@
 name: Terraform Pipeline
 
 on:
-    push:
-        branches: [main]
+  workflow_run:
+    workflows: ['Pushing Docker Image to AWS ECR']
+    branches: [main]
+    types:
+      - completed
+
 
 concurrency :
   group : ${{github.ref}}
@@ -15,6 +19,7 @@ permissions:
 
 jobs:
     build:
+        if: ${{github.event.workflow_run.conclusion == 'success'}}
         runs-on: ubuntu-latest
         defaults:
           run:
@@ -22,6 +27,8 @@ jobs:
         steps:
         - name: Checkout Code
           uses: actions/checkout@v6
+          with:
+              ref: ${{github.event.workflow_run.head_sha}}
         
   
 
@@ -51,12 +58,12 @@ jobs:
         - name: Terraform Plan Setup
           env:
              TF_VAR_cidr_ipv4: ${{ secrets.CIDR_IPV4 }}
+             TF_VAR_IMAGE_TAG: ${{github.event.workflow_run.head_sha}}
             
           run: terraform plan -input=false -out=tfplan
 
 
         - name: terraform apply
-          if: github.ref == 'refs/heads/main' && github.event_name == 'push'
           run: terraform apply -input=false -auto-approve tfplan
 
         

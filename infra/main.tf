@@ -4,22 +4,25 @@ module "vpc" {
   availability_zone = var.availability_zone
 }
 
-module "ecr" {
-  source   = "./modules/ecr"
-  ecr-repo = var.ecr-repo
+
+data "aws_ecr_repository" "app" {
+  name = var.ecr-repo
 }
 
-# ECR repo was created before the module refactor; keep it instead of recreating
-moved {
-  from = aws_ecr_repository.app
-  to   = module.ecr.aws_ecr_repository.app
+
+removed {
+  from = module.ecr.aws_ecr_repository.app
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 module "ecs" {
   source                = "./modules/ecs"
   ecs-cluster           = var.ecs-cluster
   ecs-service           = var.ecs-service
-  image                 = "${module.ecr.repository_url}:${var.image_tag}"
+  image                 = "${data.aws_ecr_repository.app.repository_url}:${var.image_tag}"
   ecs-task_definition   = var.ecs-task_definition
   target_group_arn      = module.alb.target_group_arn
   private_subnet_ids    = module.vpc.private_subnet_ids

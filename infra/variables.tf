@@ -45,7 +45,7 @@ variable "ecs-task_definition" {
 variable "image_tag" {
   description = "Tag of the image in the ECR repo to deploy"
   type        = string
-  default     = "latest"
+  
 }
 
 variable "lb_name" {

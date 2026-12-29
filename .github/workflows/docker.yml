@@ -1,23 +1,16 @@
 name : Pushing Docker Image to AWS ECR.
 
 on:
- workflow_run:
-  workflows: ['Terraform Pipeline']
-  branches: [main]
-  types:
-    - completed
-
-
-
-
-
+  push:
+    branches: [main]
+ 
 permissions:
   id-token: write   
   contents: read 
   
 jobs:
   build:
-    if: ${{github.event.workflow_run.conclusion == 'success'}}
+
     runs-on: ubuntu-latest
     steps:
     - name: Checkout Code
@@ -36,9 +29,10 @@ jobs:
      env:
           REGISTRY: ${{ steps.ecr-login.outputs.registry}}
           REPOSITORY: upime-ecs
-          IMAGE_TAG: ${{ github.event.workflow_run.head_sha}}
+          IMAGE_TAG: ${{ github.sha}}
+    
      run: |
-
+    
           docker build -t $REGISTRY/$REPOSITORY:$IMAGE_TAG .
           docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
     
