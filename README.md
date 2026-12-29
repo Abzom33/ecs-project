@@ -171,43 +171,56 @@ This is the stage where we are going to automate the deployment of our applicati
 
 #### 1. Build & Push
 
+This pipeline will :
+
 - Build Docker image and tag with SHA
 - Push to ECR
 
-```yaml
-name: Pushing Docker Image to AWS ECR
+````
+name : Pushing Docker Image to AWS ECR.
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
 
+ 
 permissions:
-  id-token: write
-  contents: read
-
+  id-token: write   
+  contents: read 
+  
 jobs:
   build:
+
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v6
+    - name: Checkout Code
+      uses: actions/checkout@v6
+  
 
-      - uses: aws-actions/configure-aws-credentials@v6.3.3
-        with:
-          role-to-assume: ${{ secrets.OIDC_ROLE_ARN }}
-          aws-region: us-east-1
-
-      - uses: aws-actions/amazon-ecr-login@v2
-        id: ecr-login
-
-      - env:
-          REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+    - uses: aws-actions/configure-aws-credentials@v6.3.3
+      with:
+        role-to-assume: ${{secrets.OIDC_ROLE_ARN}}
+        aws-region: us-east-1
+    
+    
+    - uses: aws-actions/amazon-ecr-login@v2
+      id: ecr-login
+    - 
+     env:
+          REGISTRY: ${{ steps.ecr-login.outputs.registry}}
           REPOSITORY: upime-ecs
-          IMAGE_TAG: ${{ github.sha }}
-        run: |
+          IMAGE_TAG: ${{ github.sha}}
+    
+     run: |
+    
           docker build -t $REGISTRY/$REPOSITORY:$IMAGE_TAG .
           docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
-```
+    
+
+    
+````
 
 <img width="1599" height="722" alt="GitHub Actions build and push workflow" src="https://github.com/user-attachments/assets/a11e152f-a378-4c05-b214-33111ff1efa3" />
 
@@ -223,24 +236,28 @@ In order to give GitHub Actions access to my AWS account, so it can perform acti
 
 ````
 
-
 name: Terraform Pipeline
 
 on:
-    push:
-        branches: [main]  ----> This pipeline will automatic run when pushed to main
+  workflow_run:
+    workflows: [Pushing Docker Image to AWS ECR.]
+    branches: [main]
+    types:
+      - completed
+
 
 concurrency :
-  group : ${{github.ref}}    ---> This checks the branch to pointing to this pipeline
-  cancel-in-progress: false   ---> will ensure the old pipeline runs first before the latest
+  group : ${{github.ref}}
+  cancel-in-progress: false
 
-permissions:    ---
+permissions:
   id-token: write   
   contents: read 
 
 
 jobs:
     build:
+        if: ${{github.event.workflow_run.conclusion == 'success'}}
         runs-on: ubuntu-latest
         defaults:
           run:
@@ -248,6 +265,8 @@ jobs:
         steps:
         - name: Checkout Code
           uses: actions/checkout@v6
+          with:
+              ref: ${{github.event.workflow_run.head_sha}}
         
   
 
@@ -277,24 +296,113 @@ jobs:
         - name: Terraform Plan Setup
           env:
              TF_VAR_cidr_ipv4: ${{ secrets.CIDR_IPV4 }}
+             TF_VAR_image_tag: ${{github.event.workflow_run.head_sha}}
             
-          run: terraform plan -input=false -out=tfplan  ---> This will save the terraform plan into tfplan 
+          run: terraform plan -input=false -out=tfplan
 
 
         - name: terraform apply
-          if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-          run: terraform apply -input=false -auto-approve tfplan  ---> It will apply on the saved plan `tfplan`
+          run: terraform apply -input=false -auto-approve tfplan
+
+        
+         
+          
+    
+    
+    
+        
 
         
         
 
 ````
 
-This `terraform-deloy.yml` pipeline will automatically run when pushed to main. Then it will use OIDC to give my Github Action permission to perform
-actions such as creating VPC , Clusters etc. Which is what will this pipeline will do. Then it will run the commands `terraform init` , `terraform plan` and 
- `terraform apply`
 
+This `terraform-deploy.yml` pipeline will now wait for the `docker.yml` to run first. This is done to ensure that the ECS Service will have a Image to pull from the ECR. This pipeline use  OIDC to give my Github Action permission to perform actions such as creating VPC , Clusters etc. Which is what will this pipeline will do. Then it will run the commands `terraform init` , `terraform plan` and `terraform apply`.This `terraform-deloy.yml` pipeline will automatically run when pushed to main. Then it will use OIDC to give my Github Action permission to perform actions such as creating VPC , Clusters etc. Which is what will this pipeline will do. Then it will run the commands `terraform init` , `terraform plan` and 
+ `terraform apply`.
 
 ### Outcome:
 
 <img width="1593" height="731" alt="Screenshot 2026-12-28 225348" src="https://github.com/user-attachments/assets/e079772a-e9b2-49ea-955a-5e4420d44a09" />
+
+
+
+## Terraform destroy Pipeline 
+
+This Pipeline workflow uses a `workflow_dispatch`. This means this workflow is triggered manually, you have to press the button "Run Workflow" in order to start it or else the pipeline will not run at all. This is great because we don't want run a terraform destroy automatically.
+
+This is the Pipeline :
+
+````
+name: Terraform Destroy Pipeline
+
+on:
+    
+           
+    workflow_dispatch:
+      inputs:
+        confirm:
+          description: 'Type "destroy" to confirm'
+          required: true
+          type: string
+                 
+concurrency :
+  group : ${{github.ref}}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write   
+  contents: read 
+
+
+jobs:
+    deploy:
+
+        if: ${{inputs.confirm == 'destroy'}}
+        runs-on: ubuntu-latest
+        defaults:
+          run:
+            working-directory: ./infra
+        steps:
+        - name: Checkout Code
+          uses: actions/checkout@v6
+        
+  
+
+        - name: Show all files in current directory 
+          run:  pwd && ls -al
+
+        - name: OIDC Setup
+          uses: aws-actions/configure-aws-credentials@v6.3.3
+          with:
+            role-to-assume: ${{secrets.OIDC_ROLE_ARN}}
+            aws-region: us-east-1
+
+        - name: Terraform Setup
+          uses: hashicorp/setup-terraform@v4
+
+       
+
+        - name: Terraform Init
+          run: terraform init
+          
+        - name: Terraform Plan Setup
+          env:
+             TF_VAR_cidr_ipv4: ${{ secrets.CIDR_IPV4 }}
+             TF_VAR_IMAGE_TAG: destroy
+            
+          run: terraform plan -destroy -input=false -out=tfplan
+
+
+        - name: terraform destroy
+          run: terraform apply  -input=false  -auto-approve tfplan
+
+      
+````
+
+
+
+### Adding Security Scanning
+
+The reason why we want Security Scanning in our Pipeline is to prevent any security vulnrenabilities form leaving our code and to 
+strenghten the security of our application.
