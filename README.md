@@ -295,4 +295,6 @@ actions such as creating VPC , Clusters etc. Which is what will this pipeline wi
  `terraform apply`
 
 
-![alt text](image-1.png)
+### Outcome:
+
+<img width="1593" height="731" alt="Screenshot 2026-12-28 225348" src="https://github.com/user-attachments/assets/e079772a-e9b2-49ea-955a-5e4420d44a09" />
