@@ -46,12 +46,15 @@ jobs:
         - name: Checkov Github Actions
           uses: bridgecrewio/checkov-action@v12
           with:
+            directory: ./infra
             output_format: cli,sarif
             output_file_path: console,results.sarif
+
+      
         
         - name:  Upload SARIF file
           if: always() 
-          uses: github/codeql-action/upload-sarif@v2
+          uses: github/codeql-action/upload-sarif@v3
           with:
             sarif_file: results.sarif
           
