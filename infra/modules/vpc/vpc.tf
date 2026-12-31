@@ -53,12 +53,12 @@ resource "aws_internet_gateway" "igw-ecs" {
 }
 
 resource "aws_eip" "ecs_eip" {
-  domain = local.domain
+  domain = "vpc"
 }
 
 
 resource "aws_eip" "ecs_eip1" {
-  domain = local.domain
+  domain = "vpc"
 }
 
 

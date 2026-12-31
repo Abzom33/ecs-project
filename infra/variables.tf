@@ -5,9 +5,7 @@ variable "availability_zone" {
 
 }
 
-locals {
-  domain = "vpc"
-}
+
 
 variable "cidr_ipv4" {
   type      = string
