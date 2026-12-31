@@ -49,8 +49,21 @@ jobs:
         - name: Terraform Init
           run: terraform init
 
-        - name: Terraform Validate
-          run: terraform validate
+        - name: Setting Tflint
+          uses: terraform-linters/setup-tflint@v6
+          with:
+            tflint_version: latest
+            cache: true
+
+        - name: Show version
+          run: tflint --version
+
+        - name: Install tflint
+          run: tflint --init
+
+        - name: Run Tflint
+          run: tflint
+
 
         - name: Format Terraform Code
           run:  terraform fmt
