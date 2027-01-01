@@ -455,7 +455,8 @@ my application that uses both Docker and Terraform.
 It dected around 24 vulnrenabilites in our Terraform Code.
 
 
-![alt text](image-2.png)
+<img width="955" height="487" alt="image" src="https://github.com/user-attachments/assets/9a277355-a862-40cf-9721-4b19352525c1" />
+
 
 
 
