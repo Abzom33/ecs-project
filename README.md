@@ -161,11 +161,19 @@ This is the stage where we are going to automate the deployment of our applicati
 
 ### What is CI/CD?
 
-<!-- TODO -->
+CI/CD stands for Continous Integration (CI) and Continous Deployment & Delivery (CD). It describes the series of steps the code goes through from the moment, the code
+is commited . CI describes the process of multiple people (usually a Team) Integrating code changes into a shared repo such as GitHub. CD (Continous Deploymet) is about assuming that the code passes all stages of the production pipeline, the code is deployed. CD (Continous Delivery) ensures that a software can be realased , reliably at any time.
 
 ### Why use CI/CD?
 
-<!-- TODO -->
+There are many reasons why it's good to use CI/CD in your workflow
+
+1. Collaboration = By intergrating work frequently , it encourages better colloboration . It creates a sense of responsibilty
+2. Automation = This reduces manual errors and frees up time to focus on more important issues
+3. Continous Feedback = You get feedback more frequently thus reducing error and improve code quality
+4. Consistency = The CI/CD process ensures consistency as process is tested across different environment
+
+
 
 ### CI/CD Stages
 
@@ -405,4 +413,51 @@ jobs:
 ### Adding Security Scanning
 
 The reason why we want Security Scanning in our Pipeline is to prevent any security vulnrenabilities form leaving our code and to 
-strenghten the security of our application.
+strenghten the security of our application. It also ensures that our code follows best practises and overall improve code quality.
+
+
+We are using a widely popular Security Scanning tool known as Checkov. We are integrating this directly into our CI/CD.
+
+
+### What is Checkov ?
+
+Checkov is a code analysis tool that is used to scan for security vulnrenabilites for your code deployes any infrastructure. I choose this tool
+because it is widely used tool that is known for its robust protocols and it works both in Terraform (IaC) and Docker. Which makes it perfect for 
+my application that uses both Docker and Terraform.
+
+
+## Implemetation
+
+
+```
+
+      - name: Checkov Github Actions
+          uses: bridgecrewio/checkov-action@v12
+          with:
+            directory: ./infra
+            output_format: cli,sarif
+            output_file_path: console,results.sarif
+
+      
+        
+        - name:  Upload SARIF file
+          if: always() 
+          uses: github/codeql-action/upload-sarif@v4
+          with:
+            sarif_file: results.sarif
+
+
+```
+
+
+## Results
+
+It dected around 24 vulnrenabilites in our Terraform Code.
+
+
+![alt text](image-2.png)
+
+
+
+Now it detects 0 vulrenabilites.
+
